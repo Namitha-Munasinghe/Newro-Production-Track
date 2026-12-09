@@ -64,6 +64,42 @@ machine and run it — no Python install needed on their end.
 - It finds a free local port automatically and opens the window once the
   server responds, so there's no fixed port to conflict with.
 
+## Updating a PC that already runs an older version
+
+All data (production logs, summaries, products, PINs) lives in the database
+under `%APPDATA%`, not in the `.exe`, so an update is just swapping the file:
+
+1. Close Newro Operations on the client's PC.
+2. Back up the data first: press `Win + R`, enter `%APPDATA%\NewroOperations`,
+   and copy `newro_poultry.db` somewhere safe (a USB drive, or a dated
+   folder such as `Documents\Newro backup 2026-12-10`).
+3. Replace the old `NewroOperations.exe` with the new one from `dist\`
+   (same location, same name, so existing desktop shortcuts keep working).
+4. Open the app and log in with the usual PIN.
+
+New tables a release adds (e.g. loading/returns on the product breakdown)
+are created automatically on that first launch; existing data is untouched.
+To roll back, put the old `.exe` back and, if needed, copy the backed-up
+`newro_poultry.db` back over the one in `%APPDATA%\NewroOperations`.
+
+Only brand-new tables are created automatically. A future change that adds a
+column to an *existing* table would need a migration step; check for that
+before shipping such a release.
+
+## Idle lock
+
+After 30 minutes with no mouse/keyboard activity the app locks itself behind
+a PIN screen (operator or supervisor PIN); unsaved work on the page is kept.
+To try it without waiting, start the app from a terminal with a shorter limit
+(PowerShell):
+
+```powershell
+$env:NEWRO_SESSION_TIMEOUT_MINUTES = "0.5"; python desktop_app.py
+```
+
+The built `.exe` always uses the normal 30 minutes unless that variable is
+set on the PC, so nothing needs changing before a build.
+
 ## Known gaps in this first pass (deliberately deferred)
 
 - **No installer** — it's a bare `.exe`, not a "Setup.exe" / MSI with Start
