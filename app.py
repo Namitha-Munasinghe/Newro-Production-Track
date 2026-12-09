@@ -74,11 +74,19 @@ db = SQLAlchemy(app)
 # Session PIN gate: 30 minutes of inactivity logs the terminal out.
 # SESSION_REFRESH_EACH_REQUEST (Flask default: True) makes this a sliding
 # idle timeout rather than a fixed 30 minutes from login.
-app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=30)
+# NEWRO_SESSION_TIMEOUT_MINUTES overrides it for testing the idle lock, e.g.
+# `NEWRO_SESSION_TIMEOUT_MINUTES=1 python desktop_app.py`.
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=float(os.environ.get('NEWRO_SESSION_TIMEOUT_MINUTES') or 30))
 app.config['SESSION_REFRESH_EACH_REQUEST'] = True
 
 # Endpoints reachable without being logged in.
-PUBLIC_ENDPOINTS = {'login', 'static'}
+PUBLIC_ENDPOINTS = {'login', 'static', 'api_unlock'}
+
+@app.context_processor
+def inject_session_timeout():
+    """Idle limit for the on-page lock screen (session_lock.html), kept in
+    step with the server-side session lifetime above."""
+    return {'session_timeout_seconds': int(app.config['PERMANENT_SESSION_LIFETIME'].total_seconds())}
 
 def is_safe_redirect_target(target):
     """Only allow same-site relative redirects for the post-login `next` param."""
@@ -111,6 +119,18 @@ class ShiftSummaryInput(db.Model):
     night_before_weight = db.Column(db.Float, default=0.0)
 
     __table_args__ = (db.UniqueConstraint('date', name='_date_summary_uc'),)
+
+class ProductDailyAdjustment(db.Model):
+    """Per-product, per-day figures entered on the breakdown page: what was
+    loaded into the production plant between the night and day shifts, and
+    the single returns total for the day."""
+    id = db.Column(db.Integer, primary_key=True)
+    date = db.Column(db.Date, nullable=False)
+    product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
+    loading_weight = db.Column(db.Float, nullable=True)
+    return_weight = db.Column(db.Float, nullable=True)
+
+    __table_args__ = (db.UniqueConstraint('date', 'product_id', name='_date_product_adjustment_uc'),)
 
 class SystemSetting(db.Model):
     """Small key/value store for application-wide supervisor settings."""
@@ -276,6 +296,20 @@ def require_login():
 
 # --- AUTH ROUTES ---
 
+def start_session(entered_pin):
+    """Log in with either PIN; returns False if it matches neither."""
+    if verify_supervisor_pin(entered_pin):
+        role = 'supervisor'
+    elif verify_operator_pin(entered_pin):
+        role = 'operator'
+    else:
+        return False
+    session.clear()
+    session['authenticated'] = True
+    session['role'] = role
+    session.permanent = True
+    return True
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     next_url = request.values.get('next', '')
@@ -283,18 +317,7 @@ def login():
         next_url = ''
 
     if request.method == 'POST':
-        entered_pin = request.form.get('pin')
-        if verify_supervisor_pin(entered_pin):
-            role = 'supervisor'
-        elif verify_operator_pin(entered_pin):
-            role = 'operator'
-        else:
-            role = None
-        if role:
-            session.clear()
-            session['authenticated'] = True
-            session['role'] = role
-            session.permanent = True
+        if start_session(request.form.get('pin')):
             return redirect(next_url or url_for('home'))
         flash("Incorrect PIN. Please try again.", "danger")
         return redirect(url_for('login', next=next_url))
@@ -303,6 +326,25 @@ def login():
         return redirect(next_url or url_for('home'))
 
     return render_template('login.html', next=next_url)
+
+# The idle lock screen (session_lock.html): keepalive slides the session while
+# someone is working on a page without saving; lock ends it after the idle
+# limit; unlock is the lock screen's PIN login, which leaves the page as it was.
+@app.route('/api/keepalive', methods=['POST'])
+def api_keepalive():
+    return jsonify({'status': 'success'})
+
+@app.route('/api/lock', methods=['POST'])
+def api_lock():
+    session.clear()
+    return jsonify({'status': 'success'})
+
+@app.route('/api/unlock', methods=['POST'])
+def api_unlock():
+    data = request.get_json(silent=True) or {}
+    if start_session(data.get('pin')):
+        return jsonify({'status': 'success'})
+    return jsonify({'status': 'error', 'message': 'Incorrect PIN. Please try again.'}), 403
 
 @app.route('/logout')
 def logout():
@@ -490,6 +532,7 @@ def delete_product(id):
     product = Product.query.get(id)
     if product:
         EntryLog.query.filter_by(product_id=id).delete()
+        ProductDailyAdjustment.query.filter_by(product_id=id).delete()
         db.session.delete(product)
         db.session.commit()
         flash(f"Product '{product.code}' and its log history deleted successfully.", "success")
@@ -712,8 +755,17 @@ def final_summary():
     return render_template(
         'final_summary.html',
         selected_date=selected_date,
+        generated_at=datetime.now().strftime('%Y-%m-%d %H:%M'),
         summary_input=summary_input,
         product_summary_list=product_summary_list,
+        night_before_birds=night_before_birds,
+        night_before_wt=night_before_wt,
+        day_before_birds=day_before_birds,
+        day_before_wt=day_before_wt,
+        grand_before_birds=night_before_birds + day_before_birds,
+        grand_before_wt=grand_before_wt,
+        grand_after_birds=tot_night_after_birds + tot_day_after_birds,
+        grand_after_wt=grand_after_wt,
         tot_night_after_birds=tot_night_after_birds,
         tot_night_after_weight=tot_night_after_weight,
         tot_day_after_birds=tot_day_after_birds,
@@ -747,33 +799,45 @@ def product_breakdown():
             log_map[log.product_id]['night_birds'] += (log.birds or 0)
             log_map[log.product_id]['night_weight'] += (log.weight or 0.0)
 
+    adjustment_map = {a.product_id: a for a in ProductDailyAdjustment.query.filter_by(date=query_date).all()}
+
     product_summary_list = []
     tot_day_after_birds = 0
     tot_day_after_weight = 0.0
     tot_night_after_birds = 0
     tot_night_after_weight = 0.0
+    tot_loading_weight = 0.0
+    tot_return_weight = 0.0
 
     for p in products:
         p_data = log_map.get(p.id, {'day_birds': 0, 'day_weight': 0.0, 'night_birds': 0, 'night_weight': 0.0})
+        adjustment = adjustment_map.get(p.id)
 
         d_birds = p_data['day_birds']
         d_weight = p_data['day_weight']
         n_birds = p_data['night_birds']
         n_weight = p_data['night_weight']
+        loading_weight = adjustment.loading_weight if adjustment else None
+        return_weight = adjustment.return_weight if adjustment else None
 
         tot_day_after_birds += d_birds
         tot_day_after_weight += d_weight
         tot_night_after_birds += n_birds
         tot_night_after_weight += n_weight
+        tot_loading_weight += loading_weight or 0.0
+        tot_return_weight += return_weight or 0.0
 
-        if d_birds or d_weight or n_birds or n_weight:
+        if d_birds or d_weight or n_birds or n_weight or loading_weight or return_weight:
             product_summary_list.append({
+                'id': p.id,
                 'code': p.code,
                 'name': p.name,
                 'day_birds': d_birds,
                 'day_weight': d_weight,
                 'night_birds': n_birds,
                 'night_weight': n_weight,
+                'loading_weight': loading_weight,
+                'return_weight': return_weight,
                 'total_birds': d_birds + n_birds,
                 'total_weight': d_weight + n_weight
             })
@@ -784,7 +848,11 @@ def product_breakdown():
     return render_template(
         'product_breakdown.html',
         selected_date=selected_date,
+        generated_at=datetime.now().strftime('%Y-%m-%d %H:%M'),
+        is_historical=query_date < datetime.now(timezone.utc).date(),
         product_summary_list=product_summary_list,
+        tot_loading_weight=tot_loading_weight,
+        tot_return_weight=tot_return_weight,
         tot_day_after_birds=tot_day_after_birds,
         tot_day_after_weight=tot_day_after_weight,
         tot_night_after_birds=tot_night_after_birds,
@@ -792,6 +860,43 @@ def product_breakdown():
         grand_total_birds=grand_total_birds,
         grand_total_weight=grand_total_weight
     )
+
+@app.route('/api/save-product-adjustments', methods=['POST'])
+def save_product_adjustments():
+    data = request.get_json(silent=True) or {}
+    entries = data.get('entries', [])
+
+    try:
+        entry_date = datetime.strptime(data.get('date') or '', '%Y-%m-%d').date()
+        if entry_date < datetime.now(timezone.utc).date() and not verify_supervisor_pin(data.get('auth_pin')):
+            return jsonify({'status': 'error', 'message': 'Supervisor PIN is required to edit historical entries.'}), 403
+
+        def parse_weight(raw):
+            return float(raw) if raw not in (None, '', 'null') else None
+
+        def apply_adjustments():
+            for entry in entries:
+                product_id = int(entry.get('product_id'))
+                loading_weight = parse_weight(entry.get('loading_weight'))
+                return_weight = parse_weight(entry.get('return_weight'))
+
+                adjustment = ProductDailyAdjustment.query.filter_by(date=entry_date, product_id=product_id).first()
+                if loading_weight is None and return_weight is None:
+                    if adjustment:
+                        db.session.delete(adjustment)
+                    continue
+                if not adjustment:
+                    adjustment = ProductDailyAdjustment(date=entry_date, product_id=product_id)
+                    db.session.add(adjustment)
+                adjustment.loading_weight = loading_weight
+                adjustment.return_weight = return_weight
+
+        run_with_db_retry(apply_adjustments)
+        return jsonify({'status': 'success', 'message': 'Loading and returns saved successfully!'})
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'status': 'error', 'message': str(e)}), 500
 
 @app.route('/summary/delete', methods=['POST'])
 def delete_summary():

@@ -1,0 +1,116 @@
+{#
+  Idle lock screen. Included on every logged-in page (via navbar.html, plus
+  the report pages that have no navbar). After `session_timeout_seconds` with
+  no mouse/keyboard activity it ends the session and covers the page with a
+  PIN prompt; unlocking restores the page exactly as it was, unsaved typing
+  included.
+#}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/session_lock.css') }}">
+
+<div class="session-lock" id="sessionLock" role="dialog" aria-modal="true" aria-labelledby="sessionLockTitle" hidden>
+    <div class="session-lock__card">
+        <img class="session-lock__logo" src="{{ url_for('static', filename='img/logo-256.png') }}" alt="Newro Chicken">
+        <h1 class="session-lock__title" id="sessionLockTitle">Newro Operations</h1>
+        <p class="session-lock__lead">Locked after {{ session_timeout_seconds // 60 }} minutes of inactivity.<br>Enter your PIN to continue.</p>
+        <form id="sessionLockForm" autocomplete="off">
+            <label class="session-lock__label" for="sessionLockPin">PIN</label>
+            <input id="sessionLockPin" type="password" inputmode="numeric" autocomplete="one-time-code" required>
+            <p class="session-lock__error" id="sessionLockError" role="alert"></p>
+            <button type="submit" id="sessionLockSubmit">Unlock</button>
+        </form>
+    </div>
+</div>
+
+<script>
+    (() => {
+        // The summary page loads the report in a hidden frame to build its PDF;
+        // only the visible top-level page should run the idle lock.
+        if (window.top !== window) return;
+
+        const TIMEOUT_MS = {{ session_timeout_seconds }} * 1000;
+        // While someone is active, refresh the server session at most this
+        // often, so working on a page without saving never times it out.
+        const KEEPALIVE_EVERY_MS = 60 * 1000;
+        const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'wheel', 'scroll', 'touchstart'];
+
+        const overlay = document.getElementById('sessionLock');
+        const form = document.getElementById('sessionLockForm');
+        const input = document.getElementById('sessionLockPin');
+        const error = document.getElementById('sessionLockError');
+        const submit = document.getElementById('sessionLockSubmit');
+
+        let lastActivity = Date.now();
+        let lastKeepalive = Date.now();
+        let locked = false;
+
+        const idleTooLong = () => Date.now() - lastActivity >= TIMEOUT_MS;
+
+        function setPageInert(inert) {
+            Array.from(document.body.children).forEach(el => {
+                if (el !== overlay && el.tagName !== 'SCRIPT') el.inert = inert;
+            });
+        }
+
+        function lock(endSession = true) {
+            if (locked) return;
+            locked = true;
+            if (endSession) fetch('/api/lock', { method: 'POST' }).catch(() => {});
+            document.querySelectorAll('.modal.show').forEach(el => {
+                if (window.bootstrap) bootstrap.Modal.getInstance(el)?.hide();
+            });
+            setPageInert(true);
+            overlay.hidden = false;
+            input.value = '';
+            error.textContent = '';
+            input.focus();
+        }
+
+        function unlock() {
+            locked = false;
+            lastActivity = lastKeepalive = Date.now();
+            overlay.hidden = true;
+            setPageInert(false);
+        }
+
+        function onActivity() {
+            if (locked) return;
+            // Checked before resetting the clock: the first mouse move after the
+            // PC wakes from sleep must lock, not count as fresh activity.
+            if (idleTooLong()) { lock(); return; }
+            lastActivity = Date.now();
+            if (lastActivity - lastKeepalive < KEEPALIVE_EVERY_MS) return;
+            lastKeepalive = lastActivity;
+            fetch('/api/keepalive', { method: 'POST' })
+                .then(response => { if (response.status === 401) lock(false); })
+                .catch(() => {});
+        }
+
+        ACTIVITY_EVENTS.forEach(type => document.addEventListener(type, onActivity, { passive: true, capture: true }));
+        setInterval(() => { if (!locked && idleTooLong()) lock(); }, 10 * 1000);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && !locked && idleTooLong()) lock();
+        });
+
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            submit.disabled = true;
+            error.textContent = '';
+            fetch('/api/unlock', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pin: input.value })
+            })
+                .then(async (response) => {
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.message || 'Incorrect PIN. Please try again.');
+                    unlock();
+                })
+                .catch((err) => {
+                    error.textContent = err.message;
+                    input.value = '';
+                    input.focus();
+                })
+                .finally(() => { submit.disabled = false; });
+        });
+    })();
+</script>

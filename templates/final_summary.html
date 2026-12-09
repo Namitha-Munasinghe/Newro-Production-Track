@@ -3,195 +3,230 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Final Production Report - {{ selected_date }}</title>
+    <title>Daily Shift Summary &amp; Reconciliation - {{ selected_date }}</title>
     <script src="{{ url_for('static', filename='vendor/html2canvas/html2canvas.min.js') }}"></script>
     <script src="{{ url_for('static', filename='vendor/jspdf/jspdf.umd.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/report_pdf.js') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/report.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/final_summary.css') }}">
-    <style>
-        /* Theme-blended component styling */
-        .yield-box {
-            border-radius: 8px;
-            padding: 12px 16px;
-            margin-top: 16px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
-            transition: all 0.2s ease;
-        }
-
-        /* Night Shift Theme Integration */
-        .card-night .yield-box {
-            background: rgba(15, 23, 42, 0.04);
-            border: 1.5px solid var(--card-night-border, #1e293b);
-        }
-        .card-night .yield-box strong {
-            color: var(--card-night-title, #0f172a);
-        }
-
-        /* Day Shift Theme Integration */
-        .card-day .yield-box {
-            background: rgba(245, 158, 11, 0.08);
-            border: 1.5px solid var(--card-day-border, #f59e0b);
-        }
-        .card-day .yield-box strong {
-            color: var(--card-day-title, #b45309);
-        }
-    </style>
 </head>
 <body>
 
 {% from 'icons.html' import icon %}
+{% macro kg(value) %}{{ "{:,.2f}".format(value) }}{% endmacro %}
+{% macro count(value) %}{{ "{:,}".format(value) }}{% endmacro %}
+{% macro shrink(yield_pct) %}{{ "%.2f"|format(100 - yield_pct) if yield_pct > 0 else "0.00" }}{% endmacro %}
+{% set grand_avg_live_wt = (grand_before_wt / grand_before_birds) if grand_before_birds > 0 else 0.0 %}
+{% set grand_avg_proc_wt = (grand_after_wt / grand_after_birds) if grand_after_birds > 0 else 0.0 %}
+
     <!-- ACTION BAR ABOVE REPORT -->
     <div class="top-action-bar">
         <a href="/summary?date={{ selected_date }}" class="btn-back">← Back to Summary</a>
-        <button type="button" class="btn-pdf" onclick="downloadPDF()"><span id="btnDownloadPdfContent">{{ icon('pdf') }} Download PDF</span></button>
+        <div class="action-group">
+            <button type="button" class="btn-print" onclick="window.print()">{{ icon('report') }} Print</button>
+            <button type="button" class="btn-pdf" onclick="downloadPDF()"><span id="btnDownloadPdfContent">{{ icon('pdf') }} Download PDF</span></button>
+        </div>
     </div>
 
     <!-- MAIN PRINTABLE CANVAS AREA -->
     <main class="pdf-page-wrapper" id="pdfContent">
-        <div class="report-header">
-            <div>
-                <h1>Daily Shift Summary & Reconciliation Report</h1>
-                <small style="color: var(--muted-text);">Production & Yield Breakdown</small>
+        <div class="report-header keep-together">
+            <div class="report-brand">
+                <img src="{{ url_for('static', filename='img/logo-256.png') }}" alt="Newro Chicken">
+                <div>
+                    <div class="report-brand__company">Newro Chicken</div>
+                    <h1>Daily Shift Summary &amp; Reconciliation Report</h1>
+                </div>
             </div>
-            <div class="date-badge">
-                {{ icon('calendar') }} Date: <strong>{{ selected_date }}</strong>
+            <div class="report-meta">
+                <div class="date-badge">{{ icon('calendar') }} {{ selected_date }}</div>
+                <div>Generated {{ generated_at }}</div>
             </div>
         </div>
 
-        <!-- SHIFT STATS SUMMARY -->
-        <div class="grid-2">
-            <!-- Night Shift Card -->
-            <div class="card card-night">
-                <h3>{{ icon('moon') }} Night Shift Overview</h3>
-                <table class="stat-table">
-                    <tr>
-                        <td>Weight Difference:</td>
-                        <td>{{ "%.2f"|format((summary_input.night_before_weight if summary_input else 0.0) - tot_night_after_weight) }} kg</td>
-                    </tr>
-                    <tr>
-                        <td>Bird Difference:</td>
-                        <td>{{ (summary_input.night_before_birds if summary_input and summary_input.night_before_birds else 0) - tot_night_after_birds }}</td>
-                    </tr>
-                    <tr>
-                        <td>Avg Weight / Bird (Live):</td>
-                        <td>{{ "%.2f"|format(night_avg_live_wt) }} kg</td>
-                    </tr>
-                    <tr>
-                        <td>Avg Weight / Bird (Processed):</td>
-                        <td>{{ "%.2f"|format(night_avg_proc_wt) }} kg</td>
-                    </tr>
-                </table>
-
-                <!-- Night Yield Recovery Component -->
-                <div class="yield-box">
-                    <strong style="font-size: 0.95rem;">Night Yield Recovery:</strong>
-                    <span class="badge badge-green" style="font-size: 1.05rem; padding: 5px 12px; font-weight: bold;">{{ "%.2f"|format(night_yield_pct) }}%</span>
-                </div>
+        <!-- KEY FIGURES -->
+        <div class="kpi-strip keep-together">
+            <div class="kpi-tile kpi-tile--primary">
+                <div class="kpi-label">Overall Yield Recovery</div>
+                <div class="kpi-value">{{ "%.2f"|format(grand_yield_pct) }}%</div>
             </div>
-
-            <!-- Day Shift Card -->
-            <div class="card card-day">
-                <h3>{{ icon('sun') }} Day Shift Overview</h3>
-                <table class="stat-table">
-                    <tr>
-                        <td>Weight Difference:</td>
-                        <td>{{ "%.2f"|format((summary_input.day_before_weight if summary_input else 0.0) - tot_day_after_weight) }} kg</td>
-                    </tr>
-                    <tr>
-                        <td>Bird Difference:</td>
-                        <td>{{ (summary_input.day_before_birds if summary_input and summary_input.day_before_birds else 0) - tot_day_after_birds }}</td>
-                    </tr>
-                    <tr>
-                        <td>Avg Weight / Bird (Live):</td>
-                        <td>{{ "%.2f"|format(day_avg_live_wt) }} kg</td>
-                    </tr>
-                    <tr>
-                        <td>Avg Weight / Bird (Processed):</td>
-                        <td>{{ "%.2f"|format(day_avg_proc_wt) }} kg</td>
-                    </tr>
-                </table>
-
-                <!-- Day Yield Recovery Component -->
-                <div class="yield-box">
-                    <strong style="font-size: 0.95rem;">Day Yield Recovery:</strong>
-                    <span class="badge badge-green" style="font-size: 1.05rem; padding: 5px 12px; font-weight: bold;">{{ "%.2f"|format(day_yield_pct) }}%</span>
-                </div>
+            <div class="kpi-tile">
+                <div class="kpi-label">Live Weight In (kg)</div>
+                <div class="kpi-value">{{ kg(grand_before_wt) }}</div>
             </div>
+            <div class="kpi-tile">
+                <div class="kpi-label">Processed Weight Out (kg)</div>
+                <div class="kpi-value">{{ kg(grand_after_wt) }}</div>
+            </div>
+            <div class="kpi-tile">
+                <div class="kpi-label">Birds Processed</div>
+                <div class="kpi-value">{{ count(grand_after_birds) }}</div>
+            </div>
+        </div>
+
+        <!-- SHIFT RECONCILIATION -->
+        <section class="section">
+            <h2 class="section-title">Shift Reconciliation</h2>
+            <table class="report-table recon-table">
+                <thead>
+                    <tr>
+                        <th>Measure</th>
+                        <th class="col-night">{{ icon('moon') }} Night Shift</th>
+                        <th class="col-day">{{ icon('sun') }} Day Shift</th>
+                        <th class="col-total">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="metric">Before-Process Birds</td>
+                        <td class="num">{{ count(night_before_birds) }}</td>
+                        <td class="num">{{ count(day_before_birds) }}</td>
+                        <td class="num col-total">{{ count(grand_before_birds) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="metric">Before-Process Weight (kg)</td>
+                        <td class="num">{{ kg(night_before_wt) }}</td>
+                        <td class="num">{{ kg(day_before_wt) }}</td>
+                        <td class="num col-total">{{ kg(grand_before_wt) }}</td>
+                    </tr>
+                    <tr class="group-start">
+                        <td class="metric">After-Process Birds</td>
+                        <td class="num">{{ count(tot_night_after_birds) }}</td>
+                        <td class="num">{{ count(tot_day_after_birds) }}</td>
+                        <td class="num col-total">{{ count(grand_after_birds) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="metric">After-Process Weight (kg)</td>
+                        <td class="num">{{ kg(tot_night_after_weight) }}</td>
+                        <td class="num">{{ kg(tot_day_after_weight) }}</td>
+                        <td class="num col-total">{{ kg(grand_after_wt) }}</td>
+                    </tr>
+                    <tr class="group-start">
+                        <td class="metric">Bird Difference</td>
+                        <td class="num">{{ count(night_before_birds - tot_night_after_birds) }}</td>
+                        <td class="num">{{ count(day_before_birds - tot_day_after_birds) }}</td>
+                        <td class="num col-total">{{ count(grand_before_birds - grand_after_birds) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="metric">Weight Difference (kg)</td>
+                        <td class="num">{{ kg(night_before_wt - tot_night_after_weight) }}</td>
+                        <td class="num">{{ kg(day_before_wt - tot_day_after_weight) }}</td>
+                        <td class="num col-total">{{ kg(grand_before_wt - grand_after_wt) }}</td>
+                    </tr>
+                    <tr class="group-start">
+                        <td class="metric">Avg Weight / Bird – Live (kg)</td>
+                        <td class="num">{{ "%.2f"|format(night_avg_live_wt) }}</td>
+                        <td class="num">{{ "%.2f"|format(day_avg_live_wt) }}</td>
+                        <td class="num col-total">{{ "%.2f"|format(grand_avg_live_wt) }}</td>
+                    </tr>
+                    <tr>
+                        <td class="metric">Avg Weight / Bird – Processed (kg)</td>
+                        <td class="num">{{ "%.2f"|format(night_avg_proc_wt) }}</td>
+                        <td class="num">{{ "%.2f"|format(day_avg_proc_wt) }}</td>
+                        <td class="num col-total">{{ "%.2f"|format(grand_avg_proc_wt) }}</td>
+                    </tr>
+                    <tr class="group-start">
+                        <td class="metric">Yield Recovery</td>
+                        <td class="num"><span class="badge badge-green">{{ "%.2f"|format(night_yield_pct) }}%</span></td>
+                        <td class="num"><span class="badge badge-green">{{ "%.2f"|format(day_yield_pct) }}%</span></td>
+                        <td class="num col-total"><span class="badge badge-green">{{ "%.2f"|format(grand_yield_pct) }}%</span></td>
+                    </tr>
+                    <tr>
+                        <td class="metric">Processing Shrink Rate</td>
+                        <td class="num"><span class="badge badge-red">{{ shrink(night_yield_pct) }}%</span></td>
+                        <td class="num"><span class="badge badge-red">{{ shrink(day_yield_pct) }}%</span></td>
+                        <td class="num col-total"><span class="badge badge-red">{{ shrink(grand_yield_pct) }}%</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- FINISHED PRODUCTS BY SHIFT -->
+        <section class="section">
+            <h2 class="section-title">Finished Products Breakdown</h2>
+            <div class="grid-2">
+                {% for shift, label, shift_icon, tot_birds, tot_weight in [
+                    ('night', 'Night Shift', 'moon', tot_night_after_birds, tot_night_after_weight),
+                    ('day', 'Day Shift', 'sun', tot_day_after_birds, tot_day_after_weight)
+                ] %}
+                <div>
+                    <h3 class="shift-heading shift-heading--{{ shift }}">{{ icon(shift_icon) }} {{ label }} Items</h3>
+                    <table class="report-table">
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th class="num">Birds</th>
+                                <th class="num">Weight (kg)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% set rows = namespace(count=0) %}
+                            {% for item in product_summary_list if item[shift ~ '_birds'] > 0 or item[shift ~ '_weight'] > 0 %}
+                                {% set rows.count = rows.count + 1 %}
+                                <tr>
+                                    <td><strong>{{ item.code }}</strong> - {{ item.name }}</td>
+                                    <td class="num">{{ count(item[shift ~ '_birds']) }}</td>
+                                    <td class="num">{{ kg(item[shift ~ '_weight']) }}</td>
+                                </tr>
+                            {% endfor %}
+                            {% if rows.count == 0 %}
+                                <tr class="empty-row"><td colspan="3">No items produced in {{ label }}.</td></tr>
+                            {% else %}
+                                <tr class="total-row">
+                                    <td>{{ label|upper }} TOTAL</td>
+                                    <td class="num">{{ count(tot_birds) }}</td>
+                                    <td class="num">{{ kg(tot_weight) }}</td>
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <div class="signature-row keep-together">
+            <div class="signature-box">
+                <div class="signature-label">Prepared by</div>
+                <div class="signature-line"></div>
+                <div class="signature-caption"><span>Name &amp; Signature</span><span>Date</span></div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-label">Checked by</div>
+                <div class="signature-line"></div>
+                <div class="signature-caption"><span>Name &amp; Signature</span><span>Date</span></div>
+            </div>
+        </div>
+
+        <div class="report-footer">
+            <span>Newro Chicken · Daily Shift Summary &amp; Reconciliation · {{ selected_date }}</span>
+            <span>Generated {{ generated_at }}</span>
         </div>
     </main>
 
+    {% include 'session_lock.html' %}
     <script>
         const ICON_PDF = {{ icon('pdf')|tojson }};
-        // In the desktop app, a normal browser-style download (pdf.save())
-        // routinely does nothing in the embedded webview — no error, no file.
-        // window.pywebview.api is only present there, so route through a real
-        // native Save dialog in that case; a plain browser tab falls through
-        // to the regular download unchanged.
-        async function savePdf(pdf, filename) {
-            if (window.pywebview && window.pywebview.api && window.pywebview.api.save_pdf_file) {
-                const dataUri = pdf.output('datauristring');
-                const result = await window.pywebview.api.save_pdf_file(dataUri, filename);
-                if (result && result.status === 'error' && window.AppFeedback) {
-                    AppFeedback.toast('Could not save PDF: ' + result.message, 'danger');
-                }
-                return;
-            }
-            pdf.save(filename);
+        const SELECTED_DATE = "{{ selected_date }}";
+
+        // Also called from the summary page, which loads this report in a
+        // hidden frame to download it in place.
+        async function buildPdf() {
+            const pdf = await ReportPdf.build(
+                document.getElementById('pdfContent'),
+                `Newro Chicken  ·  Daily Shift Summary & Reconciliation  ·  ${SELECTED_DATE}`
+            );
+            return { pdf, filename: `Daily_Summary_Reconciliation_${SELECTED_DATE}.pdf` };
         }
 
         async function downloadPDF() {
-            const element = document.getElementById('pdfContent');
-            const selectedDate = "{{ selected_date }}";
             const btn = document.querySelector('.btn-pdf');
             const btnContent = document.getElementById('btnDownloadPdfContent');
             if (btn) { btn.disabled = true; btnContent.textContent = 'Generating…'; }
-
-            const originalShadow = element.style.boxShadow;
-            element.style.boxShadow = 'none';
-
             try {
-                // Force a fixed desktop-width layout for the capture, regardless of the
-                // viewer's actual browser/device width — otherwise on a narrow window
-                // the two-column layout overflows instead of stacking, and html2canvas
-                // (which renders at the real window width) only captures what fits,
-                // silently cutting off everything past the left column. Only
-                // `windowWidth` is set (not `width`) so html2canvas measures the
-                // element's own resulting size at that layout rather than an assumed one.
-                const canvas = await html2canvas(element, {
-                    scale: 2,
-                    useCORS: true,
-                    logging: false,
-                    scrollY: 0,
-                    scrollX: 0,
-                    windowWidth: 1050
-                });
-
-                const imgData = canvas.toDataURL('image/jpeg', 0.98);
-
-                const marginMm = 5;
-                const pageWidthMm = 210;
-                const contentWidthMm = pageWidthMm - marginMm * 2;
-                const contentHeightMm = (canvas.height * contentWidthMm) / canvas.width;
-                const pageHeightMm = contentHeightMm + marginMm * 2;
-
-                // jsPDF silently swaps a custom [w, h] format's dimensions to match
-                // a mismatched `orientation` — declare it correctly up front so it
-                // never swaps out from under the addImage() call below.
-                const orientation = pageWidthMm >= pageHeightMm ? 'landscape' : 'portrait';
-
-                const JsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
-                const pdf = new JsPDF({
-                    unit: 'mm',
-                    format: [pageWidthMm, pageHeightMm],
-                    orientation
-                });
-
-                pdf.addImage(imgData, 'JPEG', marginMm, marginMm, contentWidthMm, contentHeightMm);
-                await savePdf(pdf, `Summary_${selectedDate}.pdf`);
+                const { pdf, filename } = await buildPdf();
+                await ReportPdf.savePdf(pdf, filename);
             } finally {
-                element.style.boxShadow = originalShadow;
                 if (btn) { btn.disabled = false; btnContent.innerHTML = ICON_PDF + ' Download PDF'; }
             }
         }

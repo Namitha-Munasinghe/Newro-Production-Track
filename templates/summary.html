@@ -195,6 +195,7 @@
             <div class="action-row__left">
                 <a href="#" id="seeFinalSummaryBtn" class="btn-summary-view" onclick="redirectToFinalSummary(event)">{{ icon('report') }} Summary Report</a>
                 <a href="#" id="viewBreakdownBtn" class="btn-breakdown-view" onclick="redirectToBreakdown(event)">{{ icon('box') }} Product Breakdown</a>
+                <a href="#" id="downloadSummaryPdfBtn" class="btn-print-view" onclick="redirectToFinalSummary(event, downloadSummaryPdf)"><span id="downloadSummaryPdfContent">{{ icon('pdf') }} Download PDF</span></a>
             </div>
             <button type="submit" class="btn-delete" formaction="/summary/delete" onclick="this.form.action = this.formAction; return SupervisorAuthorization.protectForm(this.form, 'Enter your supervisor PIN to delete summary data for {{ selected_date }}.')">{{ icon('trash') }} Delete Summary</button>
         </div>
@@ -202,6 +203,7 @@
 </main>
 
 {% include 'auth_pin_modal.html' %}
+<script src="{{ url_for('static', filename='js/report_pdf.js') }}"></script>
 
 <script>
     const totDayAfterBirds = parseFloat("{{ tot_day_after_birds }}") || 0;
@@ -215,16 +217,18 @@
     let summaryAuthPin = '';
     const ICON_SAVE = {{ icon('save')|tojson }};
     const ICON_LOCK = {{ icon('lock')|tojson }};
+    const ICON_PDF = {{ icon('pdf')|tojson }};
 
     function hasBeforeProcessingValues() {
         const ids = ['night_b_weight', 'night_b_birds', 'day_b_weight', 'day_b_birds'];
         return ids.some(id => (parseFloat(document.getElementById(id).value) || 0) > 0);
     }
 
-    function redirectToFinalSummary(e) {
+    // `action` replaces opening the report, e.g. downloading its PDF in place.
+    function redirectToFinalSummary(e, action = null) {
         e.preventDefault();
         const selectedDate = document.getElementById('date').value || '{{ selected_date }}';
-        const goToSummary = () => { window.location.href = `/final-summary?date=${selectedDate}`; };
+        const goToSummary = action ? () => action(selectedDate) : () => { window.location.href = `/final-summary?date=${selectedDate}`; };
 
         if (hasBeforeProcessingValues()) {
             goToSummary();
@@ -239,6 +243,35 @@
         }).then((confirmed) => {
             if (confirmed) goToSummary();
         });
+    }
+
+    // Loads the summary report in an off-screen frame and builds the same PDF
+    // as its Download PDF button, without leaving this page.
+    function downloadSummaryPdf(selectedDate) {
+        const btn = document.getElementById('downloadSummaryPdfBtn');
+        const btnContent = document.getElementById('downloadSummaryPdfContent');
+        if (btn.dataset.busy) return;
+        btn.dataset.busy = '1';
+        btnContent.textContent = 'Generating…';
+
+        const frame = document.createElement('iframe');
+        frame.setAttribute('aria-hidden', 'true');
+        frame.style.cssText = 'position: fixed; left: -12000px; top: 0; width: 1100px; height: 900px; border: 0;';
+        frame.onload = async () => {
+            try {
+                if (!frame.contentWindow.buildPdf) throw new Error('The report could not be loaded. Please try again.');
+                const { pdf, filename } = await frame.contentWindow.buildPdf();
+                await ReportPdf.savePdf(pdf, filename);
+            } catch (err) {
+                AppFeedback.toast('Could not create PDF: ' + err.message, 'danger');
+            } finally {
+                frame.remove();
+                delete btn.dataset.busy;
+                btnContent.innerHTML = ICON_PDF + ' Download PDF';
+            }
+        };
+        frame.src = `/final-summary?date=${selectedDate}`;
+        document.body.appendChild(frame);
     }
 
     function redirectToBreakdown(e) {

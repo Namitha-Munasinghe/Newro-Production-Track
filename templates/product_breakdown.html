@@ -4,160 +4,273 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Finished Products Breakdown - {{ selected_date }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/report.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/product_breakdown.css') }}">
     <script src="{{ url_for('static', filename='vendor/html2canvas/html2canvas.min.js') }}"></script>
     <script src="{{ url_for('static', filename='vendor/jspdf/jspdf.umd.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/report_pdf.js') }}"></script>
 </head>
 <body>
 
 {% from 'icons.html' import icon %}
+{% macro kg(value) %}{{ "{:,.2f}".format(value) }}{% endmacro %}
+{% macro count(value) %}{{ "{:,}".format(value) }}{% endmacro %}
     <!-- ACTION BAR ABOVE REPORT -->
     <div class="top-action-bar">
         <a href="/summary?date={{ selected_date }}" class="btn-back">← Back to Summary</a>
-        <button type="button" class="btn-pdf" id="btnDownloadPdf" onclick="downloadPDF()"><span id="btnDownloadPdfContent">{{ icon('pdf') }} Download PDF</span></button>
+        <div class="action-group">
+            {% if product_summary_list|length > 0 %}
+            <button type="button" class="btn-edit" id="btnEditAdjustments" onclick="unlockEditing()"{% if not is_historical %} hidden{% endif %}>{{ icon('edit') }} Edit Loading &amp; Returns</button>
+            <button type="button" class="btn-save" id="btnSaveAdjustments" onclick="saveAdjustments()"{% if is_historical %} hidden{% endif %}><span id="btnSaveAdjustmentsContent">{{ icon('save') }} Save</span></button>
+            {% endif %}
+            <button type="button" class="btn-pdf" id="btnDownloadPdf" onclick="downloadPDF()"><span id="btnDownloadPdfContent">{{ icon('pdf') }} Download PDF</span></button>
+        </div>
     </div>
 
     <!-- MAIN PRINTABLE CANVAS AREA -->
     <main class="pdf-page-wrapper" id="pdfContent">
-        <div class="report-header">
-            <div>
-                <h1>Finished Products Breakdown</h1>
-                <small>Night &amp; Day Shift Output by Product</small>
+        <div class="report-header keep-together">
+            <div class="report-brand">
+                <img src="{{ url_for('static', filename='img/logo-256.png') }}" alt="Newro Chicken">
+                <div>
+                    <div class="report-brand__company">Newro Chicken</div>
+                    <h1>Finished Products Breakdown</h1>
+                </div>
             </div>
-            <div class="date-badge">
-                {{ icon('calendar') }} Date: <strong>{{ selected_date }}</strong>
-            </div>
-        </div>
-
-        <div class="stat-strip">
-            <div class="stat-tile">
-                <div class="stat-label">Products Produced</div>
-                <div class="stat-value">{{ product_summary_list|length }}</div>
-            </div>
-            <div class="stat-tile">
-                <div class="stat-label">Total Birds</div>
-                <div class="stat-value">{{ grand_total_birds }}</div>
-            </div>
-            <div class="stat-tile">
-                <div class="stat-label">Total Weight (kg)</div>
-                <div class="stat-value">{{ "%.2f"|format(grand_total_weight) }}</div>
+            <div class="report-meta">
+                <div class="date-badge">{{ icon('calendar') }} {{ selected_date }}</div>
+                <div>Generated {{ generated_at }}</div>
             </div>
         </div>
 
-        {% if product_summary_list|length > 0 %}
-        <table class="breakdown-table">
-            <thead>
-                <tr>
-                    <th class="col-product" rowspan="2">Product</th>
-                    <th colspan="2">{{ icon('moon') }} Night Shift</th>
-                    <th colspan="2">{{ icon('sun') }} Day Shift</th>
-                    <th colspan="2">Total</th>
-                </tr>
-                <tr>
-                    <th class="num">Birds</th>
-                    <th class="num">Weight (kg)</th>
-                    <th class="num">Birds</th>
-                    <th class="num">Weight (kg)</th>
-                    <th class="num">Birds</th>
-                    <th class="num">Weight (kg)</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for item in product_summary_list %}
-                <tr>
-                    <td class="col-product"><strong>{{ item.code }}</strong> - {{ item.name }}</td>
-                    <td class="num">{{ item.night_birds if item.night_birds else '-' }}</td>
-                    <td class="num">{{ "%.2f"|format(item.night_weight) if item.night_weight else '-' }}</td>
-                    <td class="num">{{ item.day_birds if item.day_birds else '-' }}</td>
-                    <td class="num">{{ "%.2f"|format(item.day_weight) if item.day_weight else '-' }}</td>
-                    <td class="num"><strong>{{ item.total_birds }}</strong></td>
-                    <td class="num"><strong>{{ "%.2f"|format(item.total_weight) }}</strong></td>
-                </tr>
-                {% endfor %}
-                <tr class="total-row">
-                    <td>GRAND TOTAL</td>
-                    <td class="num">{{ tot_night_after_birds }}</td>
-                    <td class="num">{{ "%.2f"|format(tot_night_after_weight) }}</td>
-                    <td class="num">{{ tot_day_after_birds }}</td>
-                    <td class="num">{{ "%.2f"|format(tot_day_after_weight) }}</td>
-                    <td class="num">{{ grand_total_birds }}</td>
-                    <td class="num">{{ "%.2f"|format(grand_total_weight) }}</td>
-                </tr>
-            </tbody>
-        </table>
-        {% else %}
-        <p class="empty-note">No finished products were logged for {{ selected_date }}.</p>
-        {% endif %}
+        <!-- KEY FIGURES -->
+        <div class="kpi-strip keep-together">
+            <div class="kpi-tile kpi-tile--primary">
+                <div class="kpi-label">Total Weight (kg)</div>
+                <div class="kpi-value">{{ kg(grand_total_weight) }}</div>
+            </div>
+            <div class="kpi-tile">
+                <div class="kpi-label">Total Birds</div>
+                <div class="kpi-value">{{ count(grand_total_birds) }}</div>
+            </div>
+            <div class="kpi-tile">
+                <div class="kpi-label">Products Produced</div>
+                <div class="kpi-value">{{ product_summary_list|length }}</div>
+            </div>
+        </div>
+
+        <section class="section">
+            <h2 class="section-title">Night &amp; Day Shift Output by Product</h2>
+            {% if product_summary_list|length > 0 %}
+            <table class="report-table breakdown-table">
+                <thead>
+                    <tr>
+                        <th class="col-product" rowspan="2">Product</th>
+                        <th class="group-night" colspan="2">{{ icon('moon') }} Night Shift</th>
+                        <th class="col-adjust" rowspan="2">Loading into Production Plant (kg)</th>
+                        <th class="group-day" colspan="2">{{ icon('sun') }} Day Shift</th>
+                        <th class="col-adjust" rowspan="2">Returns (kg)</th>
+                        <th class="group-total" colspan="2">Total</th>
+                    </tr>
+                    <tr>
+                        <th class="num">Birds</th>
+                        <th class="num">Weight (kg)</th>
+                        <th class="num">Birds</th>
+                        <th class="num">Weight (kg)</th>
+                        <th class="num">Birds</th>
+                        <th class="num">Weight (kg)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in product_summary_list %}
+                    <tr data-product-id="{{ item.id }}">
+                        <td class="col-product"><strong>{{ item.code }}</strong> - {{ item.name }}</td>
+                        <td class="num">{{ count(item.night_birds) if item.night_birds else '-' }}</td>
+                        <td class="num">{{ kg(item.night_weight) if item.night_weight else '-' }}</td>
+                        <td class="num col-adjust">
+                            <input type="number" class="adjust-input" data-field="loading_weight" step="0.01" min="0" value="{{ '%.2f'|format(item.loading_weight) if item.loading_weight is not none else '' }}"{% if is_historical %} readonly{% endif %}>
+                            <span class="adjust-print"></span>
+                        </td>
+                        <td class="num">{{ count(item.day_birds) if item.day_birds else '-' }}</td>
+                        <td class="num">{{ kg(item.day_weight) if item.day_weight else '-' }}</td>
+                        <td class="num col-adjust">
+                            <input type="number" class="adjust-input" data-field="return_weight" step="0.01" min="0" value="{{ '%.2f'|format(item.return_weight) if item.return_weight is not none else '' }}"{% if is_historical %} readonly{% endif %}>
+                            <span class="adjust-print"></span>
+                        </td>
+                        <td class="num col-total">{{ count(item.total_birds) }}</td>
+                        <td class="num col-total">{{ kg(item.total_weight) }}</td>
+                    </tr>
+                    {% endfor %}
+                    <tr class="total-row">
+                        <td>GRAND TOTAL</td>
+                        <td class="num">{{ count(tot_night_after_birds) }}</td>
+                        <td class="num">{{ kg(tot_night_after_weight) }}</td>
+                        <td class="num" id="totLoadingWeight">{{ kg(tot_loading_weight) }}</td>
+                        <td class="num">{{ count(tot_day_after_birds) }}</td>
+                        <td class="num">{{ kg(tot_day_after_weight) }}</td>
+                        <td class="num" id="totReturnWeight">{{ kg(tot_return_weight) }}</td>
+                        <td class="num">{{ count(grand_total_birds) }}</td>
+                        <td class="num">{{ kg(grand_total_weight) }}</td>
+                    </tr>
+                </tbody>
+            </table>
+            {% else %}
+            <p class="empty-note">No finished products were logged for {{ selected_date }}.</p>
+            {% endif %}
+        </section>
+
+        <div class="signature-row keep-together">
+            <div class="signature-box">
+                <div class="signature-label">Prepared by</div>
+                <div class="signature-line"></div>
+                <div class="signature-caption"><span>Name &amp; Signature</span><span>Date</span></div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-label">Checked by</div>
+                <div class="signature-line"></div>
+                <div class="signature-caption"><span>Name &amp; Signature</span><span>Date</span></div>
+            </div>
+        </div>
+
+        <div class="report-footer">
+            <span>Newro Chicken · Finished Products Breakdown · {{ selected_date }}</span>
+            <span>Generated {{ generated_at }}</span>
+        </div>
     </main>
+
+    {% include 'session_lock.html' %}
+    {% include 'auth_pin_modal.html' %}
 
     <script>
         const ICON_PDF = {{ icon('pdf')|tojson }};
-        // In the desktop app, a normal browser-style download (pdf.save())
-        // routinely does nothing in the embedded webview — no error, no file.
-        // window.pywebview.api is only present there, so route through a real
-        // native Save dialog in that case; a plain browser tab falls through
-        // to the regular download unchanged.
-        async function savePdf(pdf, filename) {
-            if (window.pywebview && window.pywebview.api && window.pywebview.api.save_pdf_file) {
-                const dataUri = pdf.output('datauristring');
-                const result = await window.pywebview.api.save_pdf_file(dataUri, filename);
-                if (result && result.status === 'error' && window.AppFeedback) {
-                    AppFeedback.toast('Could not save PDF: ' + result.message, 'danger');
-                }
-                return;
-            }
-            pdf.save(filename);
+        const ICON_SAVE = {{ icon('save')|tojson }};
+        const SELECTED_DATE = "{{ selected_date }}";
+        let adjustmentsAuthPin = '';
+        let hasUnsavedAdjustments = false;
+
+        function adjustmentInputs() {
+            return document.querySelectorAll('#pdfContent .adjust-input');
         }
 
-        // PDF Export — page sized to match the rendered content's own height,
-        // so the breakdown always lands on exactly one page.
+        // Matches the server-rendered figures, e.g. 1,234.50.
+        function formatKg(value) {
+            return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function sumField(field) {
+            let total = 0;
+            document.querySelectorAll(`#pdfContent .adjust-input[data-field="${field}"]`).forEach(input => {
+                total += parseFloat(input.value) || 0;
+            });
+            return total;
+        }
+
+        function refreshAdjustmentTotals() {
+            const loading = document.getElementById('totLoadingWeight');
+            const returns = document.getElementById('totReturnWeight');
+            if (loading) loading.textContent = formatKg(sumField('loading_weight'));
+            if (returns) returns.textContent = formatKg(sumField('return_weight'));
+        }
+
+        adjustmentInputs().forEach(input => {
+            input.addEventListener('input', () => {
+                hasUnsavedAdjustments = true;
+                refreshAdjustmentTotals();
+            });
+        });
+
+        window.addEventListener('beforeunload', (event) => {
+            if (!hasUnsavedAdjustments) return;
+            event.preventDefault();
+            event.returnValue = '';
+        });
+
+        // Historical dates open read-only, the same as the summary and entry
+        // pages: a verified supervisor PIN unlocks the inputs and is sent with the save.
+        function unlockEditing() {
+            SupervisorAuthorization
+                .requestPin('Enter your supervisor PIN to unlock editing for this historical date.')
+                .then((pin) => fetch('/api/verify-supervisor-pin', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ auth_pin: pin })
+                }).then(async (response) => {
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.message || 'Invalid supervisor PIN.');
+                    return pin;
+                }))
+                .then((pin) => {
+                    adjustmentsAuthPin = pin;
+                    adjustmentInputs().forEach(input => { input.readOnly = false; });
+                    document.getElementById('btnEditAdjustments').hidden = true;
+                    document.getElementById('btnSaveAdjustments').hidden = false;
+                })
+                .catch((error) => {
+                    if (error.message !== 'Authorization cancelled') AppFeedback.toast(error.message, 'danger');
+                });
+        }
+
+        function postAdjustments(payload) {
+            return fetch('/api/save-product-adjustments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).then(response => {
+                if (response.status === 401) {
+                    return SupervisorAuthorization
+                        .reauthenticate('Your session timed out from inactivity. Enter your PIN to continue and save your changes.')
+                        .then(() => postAdjustments(payload));
+                }
+                return response.json();
+            });
+        }
+
+        function saveAdjustments() {
+            const entries = Array.from(document.querySelectorAll('#pdfContent tr[data-product-id]')).map(row => ({
+                product_id: row.dataset.productId,
+                loading_weight: row.querySelector('[data-field="loading_weight"]').value,
+                return_weight: row.querySelector('[data-field="return_weight"]').value
+            }));
+
+            const btn = document.getElementById('btnSaveAdjustments');
+            const btnContent = document.getElementById('btnSaveAdjustmentsContent');
+            btn.disabled = true;
+            btnContent.textContent = 'Saving…';
+
+            postAdjustments({ date: SELECTED_DATE, entries, auth_pin: adjustmentsAuthPin })
+                .then(data => {
+                    if (data.status !== 'success') throw new Error(data.message || 'Save failed.');
+                    hasUnsavedAdjustments = false;
+                    AppFeedback.toast(data.message, 'success');
+                })
+                .catch(err => {
+                    if (err.message !== 'Authorization cancelled') AppFeedback.toast('Error saving data: ' + err.message, 'danger');
+                })
+                .finally(() => {
+                    btn.disabled = false;
+                    btnContent.innerHTML = ICON_SAVE + ' Save';
+                });
+        }
+
         async function downloadPDF() {
-            const element = document.getElementById('pdfContent');
-            const selectedDate = "{{ selected_date }}";
             const btn = document.getElementById('btnDownloadPdf');
             const btnContent = document.getElementById('btnDownloadPdfContent');
             if (btn) { btn.disabled = true; btnContent.textContent = 'Generating…'; }
 
-            const originalShadow = element.style.boxShadow;
-            element.style.boxShadow = 'none';
+            // Inputs don't render cleanly in the capture, so each one is swapped
+            // (via .is-capturing) for a plain-text copy of its current value.
+            adjustmentInputs().forEach(input => {
+                const value = parseFloat(input.value);
+                input.nextElementSibling.textContent = isNaN(value) ? '-' : formatKg(value);
+            });
 
             try {
-                // Force a fixed desktop-width layout for the capture, regardless of the
-                // viewer's actual browser/device width, so the PDF always looks the
-                // same instead of depending on how narrow the window happened to be.
-                const canvas = await html2canvas(element, {
-                    scale: 2,
-                    useCORS: true,
-                    logging: false,
-                    scrollY: 0,
-                    scrollX: 0,
-                    windowWidth: 1050
-                });
-
-                const imgData = canvas.toDataURL('image/jpeg', 0.98);
-
-                const marginMm = 5;
-                const pageWidthMm = 210; // A4 width
-                const contentWidthMm = pageWidthMm - marginMm * 2;
-                const contentHeightMm = (canvas.height * contentWidthMm) / canvas.width;
-                const pageHeightMm = contentHeightMm + marginMm * 2;
-
-                // jsPDF silently swaps a custom [w, h] format's dimensions to match
-                // a mismatched `orientation` — declare it correctly up front so it
-                // never swaps out from under the addImage() call below.
-                const orientation = pageWidthMm >= pageHeightMm ? 'landscape' : 'portrait';
-
-                const JsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
-                const pdf = new JsPDF({
-                    unit: 'mm',
-                    format: [pageWidthMm, pageHeightMm],
-                    orientation
-                });
-
-                pdf.addImage(imgData, 'JPEG', marginMm, marginMm, contentWidthMm, contentHeightMm);
-                await savePdf(pdf, `Product_Breakdown_${selectedDate}.pdf`);
+                const pdf = await ReportPdf.build(
+                    document.getElementById('pdfContent'),
+                    `Newro Chicken  ·  Finished Products Breakdown  ·  ${SELECTED_DATE}`
+                );
+                await ReportPdf.savePdf(pdf, `Product_Breakdown_${SELECTED_DATE}.pdf`);
             } finally {
-                element.style.boxShadow = originalShadow;
                 if (btn) { btn.disabled = false; btnContent.innerHTML = ICON_PDF + ' Download PDF'; }
             }
         }

@@ -1,0 +1,222 @@
+/* Shared look for the printable / downloadable reports (summary report,
+   product breakdown). Page-specific pieces live in each page's own stylesheet. */
+:root {
+    --bg-color: #f7faf3;
+    --container-bg: #ffffff;
+    --text-color: #343a40;
+    --heading-color: #1a252f;
+    --border-color: #dfe8d5;
+    --header-bg: #F1FBE3;
+    --alt-row-bg: #F8FBF3;
+    --total-row-bg: #F1FBE3;
+    --muted-text: #6c757d;
+    --primary: #449430;
+    --primary-dark: #3A7E29;
+    --primary-rgb: 68, 148, 48;
+    --success-dark: #29591D;
+}
+
+body {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    margin: 0;
+    padding: 20px 0;
+    background-color: var(--bg-color);
+    color: var(--text-color);
+}
+
+.pdf-page-wrapper {
+    max-width: 1000px;
+    margin: 0 auto;
+    background: var(--container-bg);
+    padding: 28px 32px;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    border: 1px solid var(--border-color);
+    box-sizing: border-box;
+}
+
+/* ---------- Letterhead ---------- */
+.report-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+    border-bottom: 3px solid var(--primary);
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+}
+.report-brand { display: flex; align-items: center; gap: 14px; }
+.report-brand img { width: 58px; height: 58px; object-fit: contain; }
+.report-brand__company { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--primary-dark); }
+.report-brand h1 { margin: 2px 0 0; font-size: 1.45rem; color: var(--heading-color); }
+.report-meta { text-align: right; font-size: 0.8rem; color: var(--muted-text); line-height: 1.6; }
+.report-meta .date-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    background: var(--header-bg);
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    color: var(--success-dark);
+}
+
+/* ---------- Key figures ---------- */
+.kpi-strip { display: flex; gap: 12px; margin-bottom: 22px; }
+.kpi-tile {
+    flex: 1;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 12px 14px;
+    background: var(--header-bg);
+    text-align: center;
+}
+.kpi-tile--primary { background: var(--success-dark); border-color: var(--success-dark); }
+.kpi-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-text); }
+.kpi-value { font-size: 1.35rem; font-weight: 700; color: var(--success-dark); margin-top: 3px; }
+.kpi-tile--primary .kpi-label { color: rgba(255,255,255,0.75); }
+.kpi-tile--primary .kpi-value { color: #ffffff; }
+
+/* ---------- Sections ---------- */
+.section-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 10px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--success-dark);
+}
+.section-title::after { content: ""; flex: 1; border-bottom: 1px solid var(--border-color); }
+.section { margin-bottom: 24px; }
+
+table.report-table { width: 100%; border-collapse: collapse; }
+table.report-table th, table.report-table td {
+    border: 1px solid var(--border-color);
+    padding: 7px 10px;
+    font-size: 0.85em;
+}
+table.report-table thead th {
+    background-color: var(--header-bg);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--success-dark);
+    text-align: left;
+}
+table.report-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+table.report-table tbody tr:nth-child(even) { background-color: var(--alt-row-bg); }
+table.report-table .total-row td { background-color: var(--total-row-bg); font-weight: bold; }
+table.report-table .group-start td { border-top: 2px solid #c9d8ba; }
+table.report-table .empty-row td { text-align: center; color: var(--muted-text); }
+
+/* ---------- Sign-off ---------- */
+.signature-row { display: flex; gap: 60px; margin-top: 40px; padding: 0 10px; }
+.signature-box { flex: 1; }
+.signature-label { font-size: 0.85rem; font-weight: 700; color: var(--success-dark); }
+.signature-line { border-bottom: 1px solid var(--text-color); height: 45px; }
+.signature-caption { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted-text); margin-top: 4px; }
+
+.report-footer {
+    margin-top: 28px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--muted-text);
+}
+
+/* ---------- Action bar (outside the report) ---------- */
+.top-action-bar {
+    max-width: 1000px;
+    margin: 0 auto 15px auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.action-group { display: flex; gap: 10px; align-items: center; }
+
+.btn-back {
+    background-color: #6c757d;
+    color: white;
+    padding: 8px 16px;
+    border-radius: 6px;
+    text-decoration: none;
+    font-size: 0.9em;
+    font-weight: bold;
+    transition: filter 0.2s ease, transform 0.15s ease;
+}
+
+.btn-pdf, .btn-print {
+    padding: 9px 20px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9em;
+    font-weight: bold;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+.btn-pdf {
+    background-color: var(--primary);
+    color: white;
+    border: none;
+    box-shadow: 0 1px 2px rgba(var(--primary-rgb), 0.25);
+}
+.btn-print { background-color: #ffffff; color: var(--success-dark); border: 1px solid var(--primary); }
+
+.btn-pdf:hover { background-color: var(--primary-dark); transform: translateY(-1px); box-shadow: 0 4px 10px rgba(var(--primary-rgb), 0.35); }
+.btn-print:hover { background-color: var(--header-bg); transform: translateY(-1px); }
+.btn-back:hover { filter: brightness(0.92); transform: translateY(-1px); }
+.btn-pdf:active, .btn-print:active, .btn-back:active { transform: translateY(0) scale(0.97); }
+.btn-pdf:disabled { opacity: 0.7; cursor: not-allowed; transform: none; }
+
+
+@media (max-width: 700px) {
+    .pdf-page-wrapper { margin: 0 12px; padding: 18px; }
+    .top-action-bar { margin: 0 12px 15px; flex-wrap: wrap; gap: 10px; }
+    .kpi-strip { flex-direction: column; }
+    .report-header { flex-direction: column; align-items: flex-start; }
+    .report-meta { text-align: left; }
+}
+
+/* PDF capture: a fixed desktop layout with no card chrome (the PDF page
+   supplies the margins), whatever the window's current width. */
+.pdf-page-wrapper.is-capturing {
+    width: 1000px;
+    max-width: none;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+.is-capturing .kpi-strip { flex-direction: row; }
+.is-capturing .report-header { flex-direction: row; align-items: flex-end; }
+.is-capturing .report-meta { text-align: right; }
+.is-capturing .report-footer { display: none; }
+
+/* Printing keeps only the report itself, at full width, with its colours. */
+@page {
+    size: A4;
+    margin: 12mm 12mm 14mm;
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 8pt; color: #6c757d; }
+}
+@media print {
+    body { background: #ffffff; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .top-action-bar, .app-toast-stack { display: none; }
+    /* Lay the A4 page out like the ~1000px screen/PDF version instead of
+       wrapping every product name at paper width. */
+    .pdf-page-wrapper { max-width: none; margin: 0; padding: 0; border: none; border-radius: 0; box-shadow: none; zoom: 0.76; }
+    .kpi-strip { flex-direction: row; }
+    .report-header { flex-direction: row; align-items: flex-end; }
+    .report-meta { text-align: right; }
+    tr, .kpi-strip, .signature-row, .report-header { break-inside: avoid; }
+    .section-title { break-after: avoid; }
+}

@@ -1,0 +1,88 @@
+/* Idle lock screen (session_lock.html). Matches the login page, scoped so it
+   doesn't touch the page underneath. */
+.session-lock {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(247, 250, 243, 0.92);
+    backdrop-filter: blur(6px);
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #212529;
+}
+.session-lock[hidden] { display: none; }
+
+.session-lock__card {
+    width: min(100%, 360px);
+    padding: 32px 28px;
+    background: #ffffff;
+    border: 1px solid #DBF5A2;
+    border-radius: 12px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
+    text-align: center;
+    box-sizing: border-box;
+}
+.session-lock__logo {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px #F1FBE3;
+    margin-bottom: 14px;
+}
+.session-lock__title { margin: 0 0 4px; font-size: 1.2rem; font-weight: 700; color: #212529; }
+.session-lock__lead { margin: 0 0 22px; color: #6c757d; font-size: 0.85rem; line-height: 1.5; }
+.session-lock form { text-align: left; margin: 0; }
+.session-lock__label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #6c757d;
+}
+.session-lock input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    border: 1.5px solid #DBF5A2;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #212529;
+    font: inherit;
+    font-size: 1.1rem;
+    letter-spacing: 0.3em;
+    text-align: center;
+}
+.session-lock input:focus { outline: 0; border-color: #449430; box-shadow: 0 0 0 3px rgba(68, 148, 48, 0.18); }
+.session-lock__error { min-height: 1.2em; margin: 8px 0 0; color: #8B2F2F; font-size: 0.8rem; font-weight: 600; text-align: center; }
+.session-lock button {
+    width: 100%;
+    margin-top: 8px;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 8px;
+    background: #449430;
+    color: #ffffff;
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+.session-lock button:hover { background: #3A7E29; }
+.session-lock button:disabled { opacity: 0.7; cursor: wait; }
+
+/* Dark mode (pages with the navbar): follow the app's dark theme tokens. */
+body.dark-mode .session-lock { background: rgba(16, 20, 13, 0.9); color: var(--text); }
+body.dark-mode .session-lock__card { background: var(--surface); border-color: var(--table-outline); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); }
+body.dark-mode .session-lock__logo { box-shadow: 0 0 0 3px var(--accent-tint); }
+body.dark-mode .session-lock__title { color: var(--text); }
+body.dark-mode .session-lock__lead, body.dark-mode .session-lock__label { color: var(--muted); }
+body.dark-mode .session-lock input { border-color: var(--table-outline); }
+body.dark-mode .session-lock input:focus { border-color: var(--primary); }
+body.dark-mode .session-lock__error { color: #d98a8a; }
+body.dark-mode .session-lock button { background: var(--primary); }
