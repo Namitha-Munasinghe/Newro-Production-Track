@@ -123,6 +123,15 @@
         vertical-align: -0.15em;
         flex-shrink: 0;
     }
+    /* Seasonal Santa (santa.js): flies across behind the navbar's own content */
+    .app-navbar { position: relative; }
+    .app-navbar > * { position: relative; z-index: 1; }
+    .app-navbar > .app-navbar__santa-track { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+    .app-navbar__santa { position: absolute; top: 50%; left: 0; width: 190px; height: 56px; margin-top: -28px; transform: translateX(-220px); }
+    .app-navbar__santa.is-flying { animation: santa-fly 16s linear forwards; }
+    .app-navbar__santa.is-flying svg { animation: santa-bob 1.6s ease-in-out infinite; }
+    @keyframes santa-fly { to { transform: translateX(calc(100vw + 40px)); } }
+    @keyframes santa-bob { 0%, 100% { transform: translateY(2px) rotate(-1deg); } 50% { transform: translateY(-3px) rotate(1deg); } }
     .app-navbar__theme-toggle .app-icon { width: 1.05em; height: 1.05em; vertical-align: middle; }
     .app-search { position: relative; display: flex; align-items: center; width: 100%; }
     .app-search .app-icon { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
