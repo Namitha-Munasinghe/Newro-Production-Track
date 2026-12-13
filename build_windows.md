@@ -77,14 +77,16 @@ under `%APPDATA%`, not in the `.exe`, so an update is just swapping the file:
    (same location, same name, so existing desktop shortcuts keep working).
 4. Open the app and log in with the usual PIN.
 
-New tables a release adds (e.g. loading/returns on the product breakdown)
+New tables a release adds (e.g. loading/returns on the log sheet)
 are created automatically on that first launch; existing data is untouched.
 To roll back, put the old `.exe` back and, if needed, copy the backed-up
 `newro_poultry.db` back over the one in `%APPDATA%\NewroOperations`.
 
-Only brand-new tables are created automatically. A future change that adds a
-column to an *existing* table would need a migration step; check for that
-before shipping such a release.
+New columns on an existing table (e.g. the bird counts for loading/returns)
+are also added on that first launch, but only if they are listed in
+`ADDED_COLUMNS` in `app.py`; when a release adds a column to an existing
+model, add it there too. Renaming or removing a column still needs a manual
+migration.
 
 ## Idle lock
 

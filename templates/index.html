@@ -9,15 +9,38 @@
 <body>
 
 {% from 'icons.html' import icon %}
+{# One editable loading/returns cell; `field` ends in _birds or _weight. #}
+{% macro adjust_cell(adjustment, field) %}
+{%- set value = adjustment[field] if adjustment else none %}
+{%- set is_birds = field.endswith('_birds') %}
+                        <td class="col-adjust"><input type="number" class="adjust-input" data-field="{{ field }}" step="{{ '1' if is_birds else '0.01' }}" min="0" placeholder="-" value="{{ '' if value is none else (value if is_birds else '%.2f'|format(value)) }}"{% if is_historical %} readonly{% endif %}></td>
+{%- endmacro %}
 {% set active_page = 'home' %}
 {% set navbar_title = 'Shift Production Sheet' %}
 {% include 'navbar.html' %}
 <main class="container">
 
+    <!-- PRE-CALCULATE LOGGED ITEMS LIST -->
+    {% set logged_items = [] %}
+    {% for product in products %}
+        {% set item = existing_logs.get(product.id, {}) if existing_logs else {} %}
+        {% set has_day = (item.day_birds and item.day_birds != 0) or (item.day_weight and item.day_weight != 0) %}
+        {% set has_night = (item.night_birds and item.night_birds != 0) or (item.night_weight and item.night_weight != 0) %}
+        {% if has_day or has_night or product.id in adjustments %}
+            {% set _ = logged_items.append({'product': product, 'item': item}) %}
+        {% endif %}
+    {% endfor %}
+
     <!-- TOP HEADER -->
     <div class="header-top">
         <h2>Poultry Shift Production Sheet</h2>
-        <a href="/summary?date={{ current_date }}" class="btn-add-data-nav">{{ icon('chart') }} View Summary</a>
+        <div class="header-actions">
+            {% if logged_items|length > 0 %}
+            <button type="button" class="btn-adjust-edit" id="btnEditAdjustments" onclick="unlockAdjustments()"{% if not is_historical %} hidden{% endif %}>{{ icon('edit') }} Edit Loading &amp; Returns</button>
+            <button type="button" class="btn-adjust-save" id="btnSaveAdjustments" onclick="saveAdjustments()"{% if is_historical %} hidden{% endif %}><span id="btnSaveAdjustmentsContent">{{ icon('save') }} Save Loading &amp; Returns</span></button>
+            {% endif %}
+            <a href="/summary?date={{ current_date }}" class="btn-add-data-nav">{{ icon('chart') }} View Summary</a>
+        </div>
     </div>
     <hr>
 
@@ -45,30 +68,25 @@
         </div>
     </div>
 
-    <!-- PRE-CALCULATE LOGGED ITEMS LIST -->
-    {% set logged_items = [] %}
-    {% for product in products %}
-        {% set item = existing_logs.get(product.id, {}) if existing_logs else {} %}
-        {% set has_day = (item.day_birds and item.day_birds != 0) or (item.day_weight and item.day_weight != 0) %}
-        {% set has_night = (item.night_birds and item.night_birds != 0) or (item.night_weight and item.night_weight != 0) %}
-        {% if has_day or has_night %}
-            {% set _ = logged_items.append({'product': product, 'item': item}) %}
-        {% endif %}
-    {% endfor %}
-
     <!-- DISPLAY TABLE -->
     <table>
         <thead>
             <tr>
-                <th rowspan="2" style="width: 40%; vertical-align: middle;">Product Description</th>
-                <th colspan="2" class="header-main" style="width: 30%;">Night Shift</th>
-                <th colspan="2" class="header-main" style="width: 30%;">Day Shift</th>
+                <th rowspan="2" style="width: 28%; vertical-align: middle;">Product Description</th>
+                <th colspan="2" class="header-main" style="width: 18%;">Night Shift</th>
+                <th colspan="2" class="header-main header-adjust" style="width: 18%;">Loading into Production Plant</th>
+                <th colspan="2" class="header-main" style="width: 18%;">Day Shift</th>
+                <th colspan="2" class="header-main header-adjust" style="width: 18%;">Returns</th>
             </tr>
             <tr>
                 <th class="header-sub">Birds</th>
                 <th class="header-sub">Weight</th>
+                <th class="header-sub header-adjust">Birds</th>
+                <th class="header-sub header-adjust">Weight</th>
                 <th class="header-sub">Birds</th>
                 <th class="header-sub">Weight</th>
+                <th class="header-sub header-adjust">Birds</th>
+                <th class="header-sub header-adjust">Weight</th>
             </tr>
         </thead>
         <tbody id="product-rows">
@@ -78,22 +96,31 @@
                 {% for entry in logged_items %}
                     {% set product = entry.product %}
                     {% set item = entry.item %}
-                    <tr class="product-row">
+                    {% set adjustment = adjustments.get(product.id) %}
+                    <tr class="product-row" data-product-id="{{ product.id }}">
                         <td class="product-text"><strong>{{ product.code }}</strong> - {{ product.name }}</td>
 
                         <!-- Night Shift Data -->
-                        <td>{{ item.night_birds if item.night_birds and item.night_birds != 0 else '-' }}</td>
-                        <td>{{ '%.2f'|format(item.night_weight) if item.night_weight and item.night_weight != 0 else '-' }}</td>
+                        <td data-field="night_birds">{{ item.night_birds if item.night_birds and item.night_birds != 0 else '-' }}</td>
+                        <td data-field="night_weight">{{ '%.2f'|format(item.night_weight) if item.night_weight and item.night_weight != 0 else '-' }}</td>
+
+                        <!-- Loading into production plant (editable) -->
+{{ adjust_cell(adjustment, 'loading_birds') }}
+{{ adjust_cell(adjustment, 'loading_weight') }}
 
                         <!-- Day Shift Data -->
-                        <td>{{ item.day_birds if item.day_birds and item.day_birds != 0 else '-' }}</td>
-                        <td>{{ '%.2f'|format(item.day_weight) if item.day_weight and item.day_weight != 0 else '-' }}</td>
+                        <td data-field="day_birds">{{ item.day_birds if item.day_birds and item.day_birds != 0 else '-' }}</td>
+                        <td data-field="day_weight">{{ '%.2f'|format(item.day_weight) if item.day_weight and item.day_weight != 0 else '-' }}</td>
+
+                        <!-- Returns (editable) -->
+{{ adjust_cell(adjustment, 'return_birds') }}
+{{ adjust_cell(adjustment, 'return_weight') }}
                     </tr>
                 {% endfor %}
             {% else %}
                 <!-- IN-TABLE EMPTY STATE -->
                 <tr class="empty-table-row">
-                    <td colspan="5">
+                    <td colspan="9">
                         <div class="empty-state-content">
                             <h3>No Batch Entries Logged for {{ current_date }}</h3>
                             <p>Select "Add Batch" to start recording production.</p>
@@ -105,10 +132,14 @@
 
             <tr class="total-row">
                 <td>Total (<span id="total-product-count">0</span> products)</td>
-                <td id="total-night-birds">0</td>
-                <td id="total-night-weight">0.00</td>
-                <td id="total-day-birds">0</td>
-                <td id="total-day-weight">0.00</td>
+                <td data-total-field="night_birds">0</td>
+                <td data-total-field="night_weight">0.00</td>
+                <td data-total-field="loading_birds">0</td>
+                <td data-total-field="loading_weight">0.00</td>
+                <td data-total-field="day_birds">0</td>
+                <td data-total-field="day_weight">0.00</td>
+                <td data-total-field="return_birds">0</td>
+                <td data-total-field="return_weight">0.00</td>
             </tr>
         </tbody>
     </table>
@@ -121,6 +152,7 @@
             <div class="shift-action-cell">
                 <a href="{{ url_for('batch_entry', date=current_date, shift='night') }}" class="btn-summary btn-add-night js-btn-add-data">{{ icon('moon') }} Add Night Shift Batch</a>
             </div>
+            <div class="shift-action-cell shift-action-cell--spacer"></div>
             <div class="shift-action-cell">
                 <a href="{{ url_for('batch_entry', date=current_date, shift='day') }}" class="btn-summary btn-add-day js-btn-add-data">{{ icon('sun') }} Add Day Shift Batch</a>
             </div>
@@ -159,38 +191,126 @@
         });
     }
 
-    // Calculate Totals for visible rows (Indexes: 1 & 2 = Night, 3 & 4 = Day)
+    // Totals for the visible rows: shift figures are cell text, loading and
+    // returns come from their inputs (so they update while typing).
     function calculateTotals() {
-        let dayBirds = 0, dayWeight = 0, nightBirds = 0, nightWeight = 0;
+        const totals = {};
         let visibleCount = 0;
 
         document.querySelectorAll('.product-row').forEach(row => {
-            if (row.style.display !== 'none') {
-                visibleCount++;
-                const cells = row.querySelectorAll('td');
-                const nB = parseInt(cells[1].innerText);
-                const nW = parseFloat(cells[2].innerText);
-                const dB = parseInt(cells[3].innerText);
-                const dW = parseFloat(cells[4].innerText);
-
-                if (!isNaN(nB)) nightBirds += nB;
-                if (!isNaN(nW)) nightWeight += nW;
-                if (!isNaN(dB)) dayBirds += dB;
-                if (!isNaN(dW)) dayWeight += dW;
-            }
+            if (row.style.display === 'none') return;
+            visibleCount++;
+            row.querySelectorAll('[data-field]').forEach(cell => {
+                const value = parseFloat(cell.tagName === 'INPUT' ? cell.value : cell.innerText);
+                if (!isNaN(value)) totals[cell.dataset.field] = (totals[cell.dataset.field] || 0) + value;
+            });
         });
 
         const elProductCount = document.getElementById('total-product-count');
-        const elDayBirds = document.getElementById('total-day-birds');
-        const elNightBirds = document.getElementById('total-night-birds');
-        const elDayWeight = document.getElementById('total-day-weight');
-        const elNightWeight = document.getElementById('total-night-weight');
-
         if (elProductCount) elProductCount.innerText = visibleCount;
-        if (elDayBirds) elDayBirds.innerText = dayBirds;
-        if (elNightBirds) elNightBirds.innerText = nightBirds;
-        if (elDayWeight) elDayWeight.innerText = dayWeight.toFixed(2);
-        if (elNightWeight) elNightWeight.innerText = nightWeight.toFixed(2);
+        document.querySelectorAll('[data-total-field]').forEach(cell => {
+            const field = cell.dataset.totalField;
+            const value = totals[field] || 0;
+            cell.innerText = field.endsWith('_birds') ? Math.round(value) : value.toFixed(2);
+        });
+    }
+
+    // LOADING & RETURNS: typed straight into the sheet and saved with one button.
+    // Past dates open read-only; a supervisor PIN unlocks them and goes with the save.
+    const ICON_SAVE = {{ icon('save')|tojson }};
+    const SELECTED_DATE = "{{ current_date }}";
+    let adjustmentsAuthPin = '';
+    let hasUnsavedAdjustments = false;
+
+    const adjustmentInputs = () => document.querySelectorAll('.adjust-input');
+
+    adjustmentInputs().forEach(input => {
+        input.addEventListener('input', () => {
+            hasUnsavedAdjustments = true;
+            calculateTotals();
+        });
+        // Enter moves down the same column, so a whole column can be typed in one go.
+        input.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            const column = Array.from(document.querySelectorAll(`.product-row:not([style*="none"]) .adjust-input[data-field="${input.dataset.field}"]`));
+            const next = column[column.indexOf(input) + (event.shiftKey ? -1 : 1)];
+            if (next) { next.focus(); next.select(); }
+        });
+    });
+
+    window.addEventListener('beforeunload', (event) => {
+        if (!hasUnsavedAdjustments) return;
+        event.preventDefault();
+        event.returnValue = '';
+    });
+
+    function unlockAdjustments() {
+        SupervisorAuthorization
+            .requestPin('Enter your supervisor PIN to edit loading and returns for this historical date.')
+            .then((pin) => fetch('/api/verify-supervisor-pin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ auth_pin: pin })
+            }).then(async (response) => {
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || 'Invalid supervisor PIN.');
+                return pin;
+            }))
+            .then((pin) => {
+                adjustmentsAuthPin = pin;
+                adjustmentInputs().forEach(input => { input.readOnly = false; });
+                document.getElementById('btnEditAdjustments').hidden = true;
+                document.getElementById('btnSaveAdjustments').hidden = false;
+                adjustmentInputs()[0]?.focus();
+            })
+            .catch((error) => {
+                if (error.message !== 'Authorization cancelled') AppFeedback.toast(error.message, 'danger');
+            });
+    }
+
+    function postAdjustments(payload) {
+        return fetch('/api/save-product-adjustments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(response => {
+            if (response.status === 401) {
+                return SupervisorAuthorization
+                    .reauthenticate('Your session timed out from inactivity. Enter your PIN to continue and save your changes.')
+                    .then(() => postAdjustments(payload));
+            }
+            return response.json();
+        });
+    }
+
+    function saveAdjustments() {
+        const entries = Array.from(document.querySelectorAll('.product-row[data-product-id]')).map(row => ({
+            product_id: row.dataset.productId,
+            loading_birds: row.querySelector('[data-field="loading_birds"]').value,
+            loading_weight: row.querySelector('[data-field="loading_weight"]').value,
+            return_birds: row.querySelector('[data-field="return_birds"]').value,
+            return_weight: row.querySelector('[data-field="return_weight"]').value
+        }));
+
+        const btn = document.getElementById('btnSaveAdjustments');
+        const btnContent = document.getElementById('btnSaveAdjustmentsContent');
+        btn.disabled = true;
+        btnContent.textContent = 'Saving…';
+
+        postAdjustments({ date: SELECTED_DATE, entries, auth_pin: adjustmentsAuthPin })
+            .then(data => {
+                if (data.status !== 'success') throw new Error(data.message || 'Save failed.');
+                hasUnsavedAdjustments = false;
+                AppFeedback.toast(data.message, 'success');
+            })
+            .catch(err => {
+                if (err.message !== 'Authorization cancelled') AppFeedback.toast('Error saving data: ' + err.message, 'danger');
+            })
+            .finally(() => {
+                btn.disabled = false;
+                btnContent.innerHTML = ICON_SAVE + ' Save Loading &amp; Returns';
+            });
     }
 
     function getTodayString() {

@@ -119,6 +119,7 @@
                     const name = item.dataset.name;
 
                     openProductTab(id, code, name);
+                    focusNextBirdsInput(id);
                 }
             });
         }
@@ -358,7 +359,6 @@
         if (document.getElementById(`card-${productId}`)) {
             const existingCard = document.getElementById(`card-${productId}`);
             existingCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            existingCard.querySelector('.birds-input')?.focus();
             return;
         }
 
@@ -422,6 +422,14 @@
 
         calculateCardTotals(productId);
         updateControlsVisibility();
+    }
+
+    // After picking a product, put the cursor in its first empty Birds box
+    // (the next row to fill on a card that already has entries), ready to type.
+    function focusNextBirdsInput(productId) {
+        const inputs = Array.from(document.querySelectorAll(`#batch-rows-${productId} .birds-input`));
+        const target = inputs.find(input => input.value === '') || inputs[inputs.length - 1];
+        if (target && !target.readOnly) focusAndSelect(target);
     }
 
     function addBatchRow(productId, birdsVal = '', weightVal = '', triggerAutoSave = true) {

@@ -127,7 +127,9 @@ class ProductDailyAdjustment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     date = db.Column(db.Date, nullable=False)
     product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
+    loading_birds = db.Column(db.Integer, nullable=True)
     loading_weight = db.Column(db.Float, nullable=True)
+    return_birds = db.Column(db.Integer, nullable=True)
     return_weight = db.Column(db.Float, nullable=True)
 
     __table_args__ = (db.UniqueConstraint('date', 'product_id', name='_date_product_adjustment_uc'),)
@@ -279,8 +281,24 @@ def seed_products():
             db.session.add(Product(code=p["code"], name=p["name"]))
         db.session.commit()
 
+# db.create_all() only creates missing tables, never missing columns, so
+# columns added to an existing table later are listed here and added on
+# startup. Each entry: (table, column, SQL type).
+ADDED_COLUMNS = [
+    ('product_daily_adjustment', 'loading_birds', 'INTEGER'),
+    ('product_daily_adjustment', 'return_birds', 'INTEGER'),
+]
+
+def add_missing_columns():
+    with db.engine.begin() as conn:
+        for table, column, sql_type in ADDED_COLUMNS:
+            existing = {row[1] for row in conn.exec_driver_sql(f'PRAGMA table_info({table})')}
+            if column not in existing:
+                conn.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN {column} {sql_type}')
+
 with app.app_context():
     db.create_all()
+    add_missing_columns()
     seed_products()
     init_pins()
 
@@ -374,7 +392,10 @@ def home():
             existing_logs[log.product_id]['night_birds'] += (log.birds or 0)
             existing_logs[log.product_id]['night_weight'] += (log.weight or 0.0)
 
-    return render_template('index.html', products=products, current_date=selected_date_str, existing_logs=existing_logs)
+    adjustments = {a.product_id: a for a in ProductDailyAdjustment.query.filter_by(date=entry_date).all()}
+
+    return render_template('index.html', products=products, current_date=selected_date_str, existing_logs=existing_logs,
+                           adjustments=adjustments, is_historical=entry_date < datetime.now(timezone.utc).date())
 
 @app.route('/entry')
 def batch_entry():
@@ -811,7 +832,9 @@ def product_breakdown():
     tot_day_after_weight = 0.0
     tot_night_after_birds = 0
     tot_night_after_weight = 0.0
+    tot_loading_birds = 0
     tot_loading_weight = 0.0
+    tot_return_birds = 0
     tot_return_weight = 0.0
 
     for p in products:
@@ -822,17 +845,21 @@ def product_breakdown():
         d_weight = p_data['day_weight']
         n_birds = p_data['night_birds']
         n_weight = p_data['night_weight']
+        loading_birds = adjustment.loading_birds if adjustment else None
         loading_weight = adjustment.loading_weight if adjustment else None
+        return_birds = adjustment.return_birds if adjustment else None
         return_weight = adjustment.return_weight if adjustment else None
 
         tot_day_after_birds += d_birds
         tot_day_after_weight += d_weight
         tot_night_after_birds += n_birds
         tot_night_after_weight += n_weight
+        tot_loading_birds += loading_birds or 0
         tot_loading_weight += loading_weight or 0.0
+        tot_return_birds += return_birds or 0
         tot_return_weight += return_weight or 0.0
 
-        if d_birds or d_weight or n_birds or n_weight or loading_weight or return_weight:
+        if d_birds or d_weight or n_birds or n_weight or adjustment:
             product_summary_list.append({
                 'id': p.id,
                 'code': p.code,
@@ -841,7 +868,9 @@ def product_breakdown():
                 'day_weight': d_weight,
                 'night_birds': n_birds,
                 'night_weight': n_weight,
+                'loading_birds': loading_birds,
                 'loading_weight': loading_weight,
+                'return_birds': return_birds,
                 'return_weight': return_weight,
                 'total_birds': d_birds + n_birds,
                 'total_weight': d_weight + n_weight
@@ -854,9 +883,10 @@ def product_breakdown():
         'product_breakdown.html',
         selected_date=selected_date,
         generated_at=datetime.now().strftime('%Y-%m-%d %H:%M'),
-        is_historical=query_date < datetime.now(timezone.utc).date(),
         product_summary_list=product_summary_list,
+        tot_loading_birds=tot_loading_birds,
         tot_loading_weight=tot_loading_weight,
+        tot_return_birds=tot_return_birds,
         tot_return_weight=tot_return_weight,
         tot_day_after_birds=tot_day_after_birds,
         tot_day_after_weight=tot_day_after_weight,
@@ -876,25 +906,26 @@ def save_product_adjustments():
         if entry_date < datetime.now(timezone.utc).date() and not verify_supervisor_pin(data.get('auth_pin')):
             return jsonify({'status': 'error', 'message': 'Supervisor PIN is required to edit historical entries.'}), 403
 
-        def parse_weight(raw):
-            return float(raw) if raw not in (None, '', 'null') else None
+        def parse_value(raw, cast):
+            return cast(raw) if raw not in (None, '', 'null') else None
+
+        fields = {'loading_birds': int, 'loading_weight': float, 'return_birds': int, 'return_weight': float}
 
         def apply_adjustments():
             for entry in entries:
                 product_id = int(entry.get('product_id'))
-                loading_weight = parse_weight(entry.get('loading_weight'))
-                return_weight = parse_weight(entry.get('return_weight'))
+                values = {field: parse_value(entry.get(field), cast) for field, cast in fields.items()}
 
                 adjustment = ProductDailyAdjustment.query.filter_by(date=entry_date, product_id=product_id).first()
-                if loading_weight is None and return_weight is None:
+                if all(value is None for value in values.values()):
                     if adjustment:
                         db.session.delete(adjustment)
                     continue
                 if not adjustment:
                     adjustment = ProductDailyAdjustment(date=entry_date, product_id=product_id)
                     db.session.add(adjustment)
-                adjustment.loading_weight = loading_weight
-                adjustment.return_weight = return_weight
+                for field, value in values.items():
+                    setattr(adjustment, field, value)
 
         run_with_db_retry(apply_adjustments)
         return jsonify({'status': 'success', 'message': 'Loading and returns saved successfully!'})
@@ -926,8 +957,9 @@ def delete_log_entries():
     if selected_date:
         target_date = datetime.strptime(selected_date, '%Y-%m-%d').date()
         EntryLog.query.filter_by(date=target_date).delete()
+        ProductDailyAdjustment.query.filter_by(date=target_date).delete()
         db.session.commit()
-        flash(f"All production quantities for {selected_date} have been deleted.", "success")
+        flash(f"All production quantities, loading and returns for {selected_date} have been deleted.", "success")
     return redirect(url_for('home', date=selected_date))
 
 if __name__ == '__main__':

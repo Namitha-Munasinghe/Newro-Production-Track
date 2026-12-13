@@ -49,11 +49,11 @@
                     <h3>{{ icon('moon') }} Night Shift (Live Input)</h3>
                     <div class="form-row">
                         <div class="form-group">
-                            <label>Before Process Birds</label>
+                            <label for="night_b_birds">Before Process Birds</label>
                             <input type="number" id="night_b_birds" name="night_before_birds" value="{{ summary_input.night_before_birds if summary_input else 0 }}" min="0">
                         </div>
                         <div class="form-group">
-                            <label>Before Process Weight (kg)</label>
+                            <label for="night_b_weight">Before Process Weight (kg)</label>
                             <input type="number" id="night_b_weight" name="night_before_weight" step="0.01" value="{{ summary_input.night_before_weight if summary_input else 0.0 }}" min="0">
                         </div>
                     </div>
@@ -63,11 +63,11 @@
                     <h3>{{ icon('sun') }} Day Shift (Live Input)</h3>
                     <div class="form-row">
                         <div class="form-group">
-                            <label>Before Process Birds</label>
+                            <label for="day_b_birds">Before Process Birds</label>
                             <input type="number" id="day_b_birds" name="day_before_birds" value="{{ summary_input.day_before_birds if summary_input else 0 }}" min="0">
                         </div>
                         <div class="form-group">
-                            <label>Before Process Weight (kg)</label>
+                            <label for="day_b_weight">Before Process Weight (kg)</label>
                             <input type="number" id="day_b_weight" name="day_before_weight" step="0.01" value="{{ summary_input.day_before_weight if summary_input else 0.0 }}" min="0">
                         </div>
                     </div>
@@ -429,6 +429,15 @@
         });
         return false;
     }
+
+    // Clicking into a before-processing box that still holds 0 highlights the
+    // 0, so typing replaces it instead of appending to it.
+    ['night_b_birds', 'night_b_weight', 'day_b_birds', 'day_b_weight'].forEach(id => {
+        const input = document.getElementById(id);
+        input.addEventListener('focus', () => {
+            if (!input.readOnly && parseFloat(input.value) === 0) setTimeout(() => input.select(), 0);
+        });
+    });
 
     document.addEventListener('DOMContentLoaded', function() {
         setupDateAndModeState();
