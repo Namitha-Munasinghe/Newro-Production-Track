@@ -37,7 +37,9 @@
         <div class="header-actions">
             {% if logged_items|length > 0 %}
             <button type="button" class="btn-adjust-edit" id="btnEditAdjustments" onclick="unlockAdjustments()"{% if not is_historical %} hidden{% endif %}>{{ icon('edit') }} Edit Loading &amp; Returns</button>
-            <button type="button" class="btn-adjust-save" id="btnSaveAdjustments" onclick="saveAdjustments()"{% if is_historical %} hidden{% endif %}><span id="btnSaveAdjustmentsContent">{{ icon('save') }} Save Loading &amp; Returns</span></button>
+            <span class="unsaved-note">Unsaved loading &amp; returns</span>
+            <button type="button" class="btn-adjust-cancel" id="btnCancelAdjustments" onclick="cancelAdjustments()">Cancel</button>
+            <button type="button" class="btn-adjust-save" id="btnSaveAdjustments" onclick="saveAdjustments()"><span id="btnSaveAdjustmentsContent">{{ icon('save') }} Save Loading &amp; Returns</span></button>
             {% endif %}
             <a href="/summary?date={{ current_date }}" class="btn-add-data-nav">{{ icon('chart') }} View Summary</a>
         </div>
@@ -220,27 +222,61 @@
     const ICON_SAVE = {{ icon('save')|tojson }};
     const SELECTED_DATE = "{{ current_date }}";
     let adjustmentsAuthPin = '';
-    let hasUnsavedAdjustments = false;
 
     const adjustmentInputs = () => document.querySelectorAll('.adjust-input');
 
-    adjustmentInputs().forEach(input => {
-        input.addEventListener('input', () => {
-            hasUnsavedAdjustments = true;
+    // Unsaved = any box differs from what was last saved (defaultValue), so
+    // typing a number and deleting it again doesn't count as a change.
+    const hasUnsavedAdjustments = () => Array.from(adjustmentInputs()).some(input => input.value !== input.defaultValue);
+
+    // While there are unsaved numbers, the page shows only Save and Cancel
+    // (index.css hides every other button and locks the date), so nobody
+    // leaves the sheet and forgets to save.
+    function refreshSaveButton() {
+        document.body.classList.toggle('has-unsaved-adjustments', hasUnsavedAdjustments());
+    }
+
+    function cancelAdjustments() {
+        AppFeedback.confirm({
+            title: 'Discard unsaved changes?',
+            message: 'The loading and returns numbers you typed will go back to their last saved values.',
+            confirmText: 'Discard changes',
+            variant: 'danger'
+        }).then((confirmed) => {
+            if (!confirmed) return;
+            adjustmentInputs().forEach(input => { input.value = input.defaultValue; });
+            refreshSaveButton();
             calculateTotals();
         });
-        // Enter moves down the same column, so a whole column can be typed in one go.
+    }
+
+    adjustmentInputs().forEach(input => {
+        input.addEventListener('input', () => {
+            refreshSaveButton();
+            calculateTotals();
+        });
+        // Scrolling the page over a box being typed in mustn't change its value.
+        input.addEventListener('wheel', () => { if (document.activeElement === input) input.blur(); }, { passive: true });
+        // Enter goes Birds → Weight → next product's Birds within the same
+        // group (Shift+Enter goes back); Up / Down move straight up or down the
+        // column. The arrows never nudge the value.
         input.addEventListener('keydown', (event) => {
-            if (event.key !== 'Enter') return;
+            const isEnter = event.key === 'Enter';
+            const step = isEnter ? (event.shiftKey ? -1 : 1) : { ArrowDown: 1, ArrowUp: -1 }[event.key];
+            if (!step) return;
             event.preventDefault();
-            const column = Array.from(document.querySelectorAll(`.product-row:not([style*="none"]) .adjust-input[data-field="${input.dataset.field}"]`));
-            const next = column[column.indexOf(input) + (event.shiftKey ? -1 : 1)];
+            const group = input.dataset.field.replace(/_(birds|weight)$/, '');
+            const fields = isEnter ? [`${group}_birds`, `${group}_weight`] : [input.dataset.field];
+            const visibleRows = '.product-row:not([style*="none"])';
+            const order = Array.from(document.querySelectorAll(`${visibleRows} .adjust-input`))
+                .filter(el => fields.includes(el.dataset.field));
+            const next = order[order.indexOf(input) + step];
             if (next) { next.focus(); next.select(); }
         });
     });
 
     window.addEventListener('beforeunload', (event) => {
-        if (!hasUnsavedAdjustments) return;
+        if (!hasUnsavedAdjustments()) return;
         event.preventDefault();
         event.returnValue = '';
     });
@@ -261,7 +297,6 @@
                 adjustmentsAuthPin = pin;
                 adjustmentInputs().forEach(input => { input.readOnly = false; });
                 document.getElementById('btnEditAdjustments').hidden = true;
-                document.getElementById('btnSaveAdjustments').hidden = false;
                 adjustmentInputs()[0]?.focus();
             })
             .catch((error) => {
@@ -301,7 +336,8 @@
         postAdjustments({ date: SELECTED_DATE, entries, auth_pin: adjustmentsAuthPin })
             .then(data => {
                 if (data.status !== 'success') throw new Error(data.message || 'Save failed.');
-                hasUnsavedAdjustments = false;
+                adjustmentInputs().forEach(input => { input.defaultValue = input.value; });
+                refreshSaveButton();
                 AppFeedback.toast(data.message, 'success');
             })
             .catch(err => {

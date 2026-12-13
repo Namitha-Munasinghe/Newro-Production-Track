@@ -271,6 +271,9 @@
             background: var(--surface, #ffffff);
             color: inherit;
         }
+        /* No up/down spinner arrows on these number boxes */
+        .adjust-input { -moz-appearance: textfield; appearance: textfield; }
+        .adjust-input::-webkit-inner-spin-button, .adjust-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
         .adjust-input:focus { border-color: var(--edit, #EEBF49) !important; box-shadow: 0 0 0 3px rgba(var(--edit-rgb, 238, 191, 73), 0.25); }
         .adjust-input[readonly] { background: transparent; border-color: transparent; }
         .adjust-input[readonly]:focus { box-shadow: none; }
@@ -288,9 +291,33 @@
             transition: filter 0.2s ease, transform 0.12s ease;
         }
         .btn-adjust-edit { background-color: var(--edit, #EEBF49); }
-        .btn-adjust-save { background-color: var(--success-dark, #29591D); }
+        .btn-adjust-save { background-color: var(--primary, #449430); margin-left: 28px; } /* gap from Cancel against misclicks */
         .btn-adjust-edit:hover, .btn-adjust-save:hover { filter: brightness(0.92); transform: translateY(-1px); }
-        .btn-adjust-edit[hidden], .btn-adjust-save[hidden] { display: none; }
+        .btn-adjust-edit[hidden] { display: none; }
+        .btn-adjust-cancel {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 6px;
+            background: var(--danger, #C64848);
+            color: #fff;
+            font: inherit;
+            font-weight: 600;
+            cursor: pointer;
+            transition: filter 0.2s ease, transform 0.12s ease;
+        }
+        .btn-adjust-cancel:hover { filter: brightness(0.92); transform: translateY(-1px); }
+        .unsaved-note { font-size: 0.8rem; font-weight: 700; color: #9a6b0e; }
+
+        /* Unsaved loading/returns: only Save and Cancel are left to click */
+        .unsaved-note, .btn-adjust-cancel, .btn-adjust-save { display: none; }
+        body.has-unsaved-adjustments .unsaved-note { display: inline; }
+        body.has-unsaved-adjustments .btn-adjust-cancel,
+        body.has-unsaved-adjustments .btn-adjust-save { display: inline-flex; }
+        body.has-unsaved-adjustments .btn-add-data-nav,
+        body.has-unsaved-adjustments .btn-today,
+        body.has-unsaved-adjustments .button-group,
+        body.has-unsaved-adjustments .app-navbar__link { display: none; }
+        body.has-unsaved-adjustments .date-section { pointer-events: none; opacity: 0.5; }
         .btn-adjust-save:disabled { opacity: 0.7; cursor: not-allowed; transform: none; }
 
         .alert { padding: 10px 12px; border-radius: 6px; margin-bottom: 15px; background: rgba(var(--primary-rgb, 68, 148, 48), 0.12); color: var(--success-dark, #29591D); font-weight: 600; }
@@ -298,6 +325,7 @@
         body.dark-mode .controls-section.is-past-future { background: rgba(201, 154, 73, 0.14) !important; border-color: rgba(201, 154, 73, 0.4) !important; }
         body.dark-mode tbody td { background-color: var(--surface) !important; }
         body.dark-mode .header-sub { background-color: var(--surface-tint) !important; }
+        body.dark-mode .unsaved-note { color: #e2c27f; }
         body.dark-mode th.header-adjust { background-color: rgba(201, 154, 73, 0.16) !important; color: #e2c27f; }
         body.dark-mode tbody td.col-adjust { background-color: rgba(201, 154, 73, 0.06) !important; }
         body.dark-mode .adjust-input { background: var(--page-bg); border-color: var(--border); }
