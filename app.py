@@ -88,6 +88,11 @@ def inject_session_timeout():
     step with the server-side session lifetime above."""
     return {'session_timeout_seconds': int(app.config['PERMANENT_SESSION_LIFETIME'].total_seconds())}
 
+@app.context_processor
+def inject_decorations():
+    """Whether navbar.html and login.html load the seasonal decorations."""
+    return {'decorations_enabled': decorations_enabled}
+
 def is_safe_redirect_target(target):
     """Only allow same-site relative redirects for the post-login `next` param."""
     return bool(target) and target.startswith('/') and not target.startswith('//')
@@ -150,6 +155,15 @@ DEFAULT_SUPERVISOR_PIN = '1234'
 
 def _get_setting(key):
     return SystemSetting.query.filter_by(key=key).first()
+
+# Seasonal decorations (each set shows only during its own season; Christmas
+# is snow, Santa, snow piles and lights, see static/js) are on unless switched
+# off in Settings. One switch covers every set.
+DECORATIONS_KEY = 'decorations_enabled'
+
+def decorations_enabled():
+    setting = _get_setting(DECORATIONS_KEY)
+    return setting is None or setting.value == '1'
 
 def set_pin(key, new_pin):
     setting = _get_setting(key)
@@ -571,6 +585,18 @@ def delete_product(id):
 def settings():
     if request.method == 'POST':
         target = request.form.get('target')
+        if target == 'decorations':
+            def save_choice():
+                enabled = request.form.get('enabled') == '1'
+                setting = _get_setting(DECORATIONS_KEY)
+                if setting:
+                    setting.value = '1' if enabled else '0'
+                else:
+                    db.session.add(SystemSetting(key=DECORATIONS_KEY, value='1' if enabled else '0'))
+            run_with_db_retry(save_choice)
+            flash("Decorations turned on." if decorations_enabled() else "Decorations turned off.", "success")
+            return redirect(url_for('settings'))
+
         current_pin = request.form.get('current_pin')
         new_pin = request.form.get('new_pin', '').strip()
         confirm_pin = request.form.get('confirm_pin', '').strip()

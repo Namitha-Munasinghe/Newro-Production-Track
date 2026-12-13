@@ -38,6 +38,18 @@
         <div class="form-group"><label for="op_confirm_pin">Confirm new operator PIN</label><input id="op_confirm_pin" name="confirm_pin" type="password" inputmode="numeric" autocomplete="new-password" required></div>
         <button type="submit">{{ 'Update' if operator_pin_set else 'Set' }} operator PIN</button>
     </form>
+
+    <hr class="settings-divider">
+
+    <h1>Decorations</h1>
+    <p class="lead">Seasonal decorations for special days and holidays. Each set only appears during its own season, for example Christmas from 1 December to 6 January.
+        {% if decorations_enabled() %}<span class="pin-status pin-status--set">On</span>{% else %}<span class="pin-status pin-status--unset">Off</span>{% endif %}
+    </p>
+    <form method="POST">
+        <input type="hidden" name="target" value="decorations">
+        <input type="hidden" name="enabled" value="{{ '0' if decorations_enabled() else '1' }}">
+        <button type="submit" class="{{ 'btn-secondary' if decorations_enabled() else '' }}">{{ 'Hide all decorations' if decorations_enabled() else 'Show all decorations' }}</button>
+    </form>
 </main>
 {% include 'ui_feedback.html' %}
 </body>
